@@ -1,0 +1,133 @@
+import { MAX_ELEVATION } from "./isometric.js";
+
+export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
+  let size = gridSize;
+  let heights = new Uint8Array(size * size);
+  let tilesByIndex = new Array(size * size);
+  let elevatedTiles = [];
+  let tileRanks = new WeakMap();
+  let maxHeight = 0;
+
+  function indexAt(col, row, forSize = size) {
+    const center = (forSize - 1) / 2;
+    if (Math.abs(col) > center || Math.abs(row) > center) return -1;
+    return (row + center) * forSize + col + center;
+  }
+
+  function setTileAppearance(tile, height) {
+    tile.height = height;
+    tile.color = height > 0 ? "#404040" : "#383838";
+  }
+
+  function rebuildMaxHeight() {
+    maxHeight = 0;
+    for (const tile of elevatedTiles) maxHeight = Math.max(maxHeight, tile.height);
+  }
+
+  function removeElevatedTile(tile) {
+    let low = 0;
+    let high = elevatedTiles.length;
+    const rank = tileRanks.get(tile);
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (tileRanks.get(elevatedTiles[middle]) < rank) low = middle + 1;
+      else high = middle;
+    }
+    if (elevatedTiles[low] === tile) elevatedTiles.splice(low, 1);
+  }
+
+  function insertElevatedTile(tile) {
+    const rank = tileRanks.get(tile);
+    let low = 0;
+    let high = elevatedTiles.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (tileRanks.get(elevatedTiles[middle]) < rank) low = middle + 1;
+      else high = middle;
+    }
+    elevatedTiles.splice(low, 0, tile);
+  }
+
+  function bindTiles(tiles) {
+    tilesByIndex = new Array(size * size);
+    elevatedTiles = [];
+    tileRanks = new WeakMap();
+    maxHeight = 0;
+    for (let rank = 0; rank < tiles.length; rank += 1) {
+      const tile = tiles[rank];
+      const index = indexAt(tile.col, tile.row);
+      if (index < 0) continue;
+      const height = heights[index];
+      setTileAppearance(tile, height);
+      tilesByIndex[index] = tile;
+      tileRanks.set(tile, rank);
+      if (height > 0) {
+        elevatedTiles.push(tile);
+        maxHeight = Math.max(maxHeight, height);
+      }
+    }
+  }
+
+  return {
+    getHeightAt(col, row) {
+      const index = indexAt(col, row);
+      return index < 0 ? 0 : heights[index];
+    },
+    setHeightAt(col, row, height) {
+      if (!Number.isInteger(height) || height < 0 || height > maxElevation) return false;
+      const index = indexAt(col, row);
+      if (index < 0 || heights[index] === height) return false;
+      const tile = tilesByIndex[index];
+      const previousHeight = heights[index];
+      heights[index] = height;
+      if (tile) {
+        setTileAppearance(tile, height);
+        if (previousHeight === 0 && height > 0) insertElevatedTile(tile);
+        else if (previousHeight > 0 && height === 0) removeElevatedTile(tile);
+      }
+      if (height > maxHeight) maxHeight = height;
+      else if (previousHeight === maxHeight && height < previousHeight) rebuildMaxHeight();
+      return true;
+    },
+    resize(nextSize) {
+      if (nextSize === size) return false;
+      const nextHeights = new Uint8Array(nextSize * nextSize);
+      const overlap = Math.min((size - 1) / 2, (nextSize - 1) / 2);
+      const oldCenter = (size - 1) / 2;
+      const nextCenter = (nextSize - 1) / 2;
+      for (let row = -overlap; row <= overlap; row += 1) {
+        for (let col = -overlap; col <= overlap; col += 1) {
+          nextHeights[(row + nextCenter) * nextSize + col + nextCenter]
+            = heights[(row + oldCenter) * size + col + oldCenter];
+        }
+      }
+      size = nextSize;
+      heights = nextHeights;
+      tilesByIndex = new Array(size * size);
+      elevatedTiles = [];
+      tileRanks = new WeakMap();
+      maxHeight = 0;
+      for (const height of heights) maxHeight = Math.max(maxHeight, height);
+      return true;
+    },
+    replaceHeights(nextSize, nextHeights) {
+      if (!(nextHeights instanceof Uint8Array) || nextHeights.length !== nextSize * nextSize) {
+        throw new TypeError("Elevation data must match the grid size");
+      }
+      size = nextSize;
+      heights = new Uint8Array(nextHeights);
+      tilesByIndex = new Array(size * size);
+      elevatedTiles = [];
+      tileRanks = new WeakMap();
+      maxHeight = 0;
+      for (const height of heights) maxHeight = Math.max(maxHeight, height);
+    },
+    bindTiles,
+    getElevatedTiles() {
+      return elevatedTiles;
+    },
+    getMaxHeight() {
+      return maxHeight;
+    },
+  };
+}

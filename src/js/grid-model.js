@@ -15,7 +15,8 @@ export function createGridTiles(gridSize, color = "#383838") {
 
   return tiles.sort((a, b) =>
     (a.col + a.row) - (b.col + b.row)
-    || a.height - b.height
+    || (a.col - a.row) - (b.col - b.row)
+    || (a.height ?? 0) - (b.height ?? 0)
     || a.col - b.col
     || a.row - b.row
   );

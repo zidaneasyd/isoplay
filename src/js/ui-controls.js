@@ -9,7 +9,7 @@ export function attachInspectorControls({
   sizeInput,
   sizeLabel,
 }) {
-  if (![panel, panelToggle, worldToggle, worldInspectors, stepper, decrementButton,
+  if (![panel, worldToggle, worldInspectors, stepper, decrementButton,
     incrementButton, sizeInput, sizeLabel].every(Boolean)) return { dispose() {} };
 
   const removers = [];

@@ -84,7 +84,7 @@ test("selection outlines stroke a shared edge between adjacent tiles only once",
   assert.equal(stroke[4], 7, "two adjacent diamonds have seven unique edges, not eight");
 });
 
-test("selection geometry cache reuses paths until selection or viewport changes", () => {
+test("selection geometry cache reuses paths across viewport changes", () => {
   const cache = createTileBatchCache(FakePath);
   const selected = [{ col: 0, row: 0 }, { col: 1, row: 0 }];
   const first = cache.get(4, 800, 600, selected);
@@ -100,7 +100,7 @@ test("selection geometry cache reuses paths until selection or viewport changes"
 
   cache.get(5, 800, 600, selected);
   cache.get(5, 1024, 768, selected);
-  assert.equal(cache.getBuildCount(), 3, "selection revision and viewport changes rebuild the path");
+  assert.equal(cache.getBuildCount(), 2, "only a selection revision rebuilds the path");
 });
 
 test("drawTileBatch handles missing heights and skips painting when all tiles are culled", () => {

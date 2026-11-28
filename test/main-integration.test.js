@@ -138,8 +138,8 @@ test("application startup wires resize, grid input, and render loop", async () =
 
     multiSelectToggle.dispatch("change");
     assert.equal(canvas.style.cursor, "crosshair");
-    fireCanvas("pointerdown", { clientX: 432, clientY: 316, button: 0, pointerId: 1, preventDefault() {} });
-    fireCanvas("pointermove", { clientX: 400, clientY: 300, buttons: 1 });
+    fireCanvas("pointerdown", { clientX: 432, clientY: 316, button: 0, shiftKey: true, pointerId: 1, preventDefault() {} });
+    fireCanvas("pointermove", { clientX: 400, clientY: 300, buttons: 1, shiftKey: true });
     fireCanvas("pointerup", { clientX: 400, clientY: 300 });
     frames.shift()(1032);
     assert.equal(hoverOutput.textContent, "(0, 0)");
@@ -147,13 +147,13 @@ test("application startup wires resize, grid input, and render loop", async () =
     assert.equal(calls.fillStyles.at(-1), "rgba(153, 132, 194, 0.5)");
     assert.equal(calls.strokeStyles.at(-1), "rgba(211, 198, 255, 0.5)");
 
-    fireCanvas("pointerdown", { clientX: 368, clientY: 284, button: 0, pointerId: 4, preventDefault() {} });
+    fireCanvas("pointerdown", { clientX: 368, clientY: 284, button: 0, shiftKey: true, pointerId: 4, preventDefault() {} });
     fireCanvas("pointerup", { clientX: 368, clientY: 284 });
     frames.shift()(1034);
     assert.equal(activeOutput.textContent, "3 tile aktif", "multi-select click adds to the existing selection");
 
-    fireCanvas("pointerdown", { clientX: 400, clientY: 300, button: 2, shiftKey: false, pointerId: 2, preventDefault() {} });
-    fireCanvas("pointermove", { clientX: 432, clientY: 316, buttons: 2 });
+    fireCanvas("pointerdown", { clientX: 400, clientY: 300, button: 2, shiftKey: true, pointerId: 2, preventDefault() {} });
+    fireCanvas("pointermove", { clientX: 432, clientY: 316, buttons: 2, shiftKey: true });
     fireCanvas("pointerup", { clientX: 432, clientY: 316 });
     frames.shift()(1036);
     assert.equal(activeOutput.textContent, "1 tile aktif (-1, 0)", "right-drag removes only the tiles on its path");

@@ -19,7 +19,8 @@
   --space-5: 14px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --panel-width: 280px;
+  --panel-width: 220px;
+  --topbar-height: 0px;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --dur: 0.2s;
   --shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.22);
@@ -44,7 +45,7 @@ body {
     var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 9.6px;
   line-height: 1.4;
 }
 
@@ -417,4 +418,110 @@ canvas {
     top: 10px;
     right: 10px;
   }
+}
+
+/* Compact toolbar and controls */
+.topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  color: var(--color-text-strong);
+  background: rgba(20, 20, 20, 0.88);
+  border-bottom: 1px solid var(--color-border-subtle);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.topbar-title { color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.topbar-actions {
+  position: fixed;
+  top: 10px;
+  right: calc(10px + 220px + 6px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+.topbar-button, .camera-float-btn {
+  position: static;
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-strong);
+  background: var(--color-control);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.topbar-button:hover, .camera-float-btn:hover { background: var(--color-control-hover); color: var(--color-orange); }
+.topbar-button svg { display: block; width: 14px; height: 14px; }
+.camera-float-btn svg { width: 12px; height: 12px; }
+
+.inspector {
+  inset: calc(var(--topbar-height) + 10px) auto 10px 10px;
+  height: auto;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  gap: 8px;
+}
+.inspector-group { gap: 8px; padding-left: 6px; }
+.inspector-row { min-height: 17px; gap: 8px; }
+.panel-drawer-btn { top: calc(var(--topbar-height) + 12px); font-size: 9.6px; }
+.parent-toggle { font-size: 8.8px; }
+.chevron, .label-title, .row-label, .coordinate-row span, .help-footer { font-size: 8px; }
+.section-title, .hover-card h2 { font-size: 8.8px; }
+.step-btn { width: 18px; height: 18px; font-size: 9.6px; }
+.elevation-stepper { gap: 4px; }
+.elevation-stepper .size { min-width: 42px; }
+.size, .hover-card output { font-size: 8px; }
+.switch { width: 27px; height: 14px; }
+.slider-switch::before { width: 10px; height: 10px; }
+.switch input:checked + .slider-switch::before { transform: translate(12px, -50%); }
+.hover-card { top: calc(var(--topbar-height) + 10px); }
+.coordinate-row { min-height: 15px; }
+.panel-drawer-btn { display: none; }
+
+.right-panel-stack {
+  position: fixed;
+  z-index: 10;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.right-panel-stack .hover-card {
+  position: static;
+  width: 100%;
+  flex: 0 0 auto;
+}
+.right-panel-stack .empty-panel { flex: 1 1 auto; min-height: 0; }
+.inspector,
+.right-panel-stack .hover-card {
+  background: var(--color-surface);
+}
+
+@media (max-width: 560px) {
+  .topbar { padding: 0 8px; }
+  .topbar-actions { right: 8px; }
+  .right-panel-stack {
+    top: auto;
+    height: 45vh;
+    width: min(220px, calc(100vw - 20px));
+  }
+  .right-panel-stack .telemetry-panel { max-height: 45vh; overflow-y: auto; }
 }

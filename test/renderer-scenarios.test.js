@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawGrid, drawTiles, getVisibleTileBounds } from "../src/js/renderer.js";
+import { drawGrid, drawTiles, getVisibleTileBounds, isTileInBounds } from "../src/js/renderer.js";
 import { tileH, tileW } from "../src/js/isometric.js";
 import { createCamera } from "../src/js/camera.js";
 import { createGridTiles } from "../src/js/grid-model.js";
@@ -79,8 +79,9 @@ test("drawTiles paints solid diamonds from back to front by diagonal then height
     { col: 0, row: 0, height: 0, color: "back" },
   ]);
 
-  assert.deepEqual(fills.map(({ color }) => color), ["back", "higher", "front"]);
-  assert.deepEqual(fills[1].center, [200, 134]);
+  const tileFills = fills.filter(({ color }) => ["back", "higher", "front"].includes(color));
+  assert.deepEqual(tileFills.map(({ color }) => color), ["back", "higher", "front"]);
+  assert.deepEqual(tileFills[1].center, [200, 142]);
 });
 
 test("drawTiles can use pre-sorted tiles and falls back to the default color", () => {
@@ -160,4 +161,11 @@ test("drawTiles culls 100x100 tiles outside a zoomed viewport", () => {
 
   assert.ok(rendered > 0);
   assert.ok(rendered < 100 * 100);
+});
+
+test("visible tile bounds retain a 64px render overscan beyond the viewport", () => {
+  const bounds = getVisibleTileBounds(createCamera(), 800, 600);
+  assert.equal(bounds.margin, 64);
+  assert.equal(isTileInBounds({ col: 7, row: -7, height: 0 }, bounds), true);
+  assert.equal(isTileInBounds({ col: 9, row: -9, height: 0 }, bounds), false);
 });

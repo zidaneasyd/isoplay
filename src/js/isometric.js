@@ -1,6 +1,8 @@
 // Tile dimensions and projection coordinates use world units, independent of devicePixelRatio.
 export const tileW = 64;
 export const tileH = 32;
+export const elevationStep = 8;
+export const MAX_ELEVATION = 32;
 
 export function gridToScreen(col, row) {
   return {

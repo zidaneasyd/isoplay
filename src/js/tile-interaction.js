@@ -1,4 +1,11 @@
-import { screenToGrid } from "./isometric.js";
+import {
+  elevationStep,
+  gridToScreen,
+  MAX_ELEVATION,
+  screenToGrid,
+  tileH,
+  tileW,
+} from "./isometric.js";
 
 function tilesOnLine(start, end) {
   const tiles = [];
@@ -35,17 +42,87 @@ function sameTile(a, b) {
     && (a.color ?? null) === (b.color ?? null);
 }
 
-export function getTileAtPoint(point, width, height, gridSize) {
+function isWithinGrid(col, row, gridSize) {
+  const center = (gridSize - 1) / 2;
+  return Math.abs(col) <= center && Math.abs(row) <= center;
+}
+
+function pointOnWall(point, centerX, baseY, height, neighborHeight, side) {
+  if (neighborHeight >= height) return false;
+  const topCenterY = baseY - height * elevationStep;
+  const drop = (height - neighborHeight) * elevationStep;
+  let ax;
+  let ay;
+  let bx;
+  let by;
+  if (side === "x") {
+    ax = centerX + tileW / 2;
+    ay = topCenterY;
+    bx = centerX;
+    by = topCenterY + tileH / 2;
+  } else {
+    ax = centerX;
+    ay = topCenterY + tileH / 2;
+    bx = centerX - tileW / 2;
+    by = topCenterY;
+  }
+  const dx = bx - ax;
+  const u = (point.x - ax) / dx;
+  if (u < -1e-9 || u > 1 + 1e-9) return false;
+  const v = (point.y - (ay + u * (by - ay))) / drop;
+  return v >= -1e-9 && v <= 1 + 1e-9;
+}
+
+function getWallTileAtPoint(point, width, height, gridSize, getTileHeight, col, row, side, dc, dr) {
+  if (!isWithinGrid(col, row, gridSize)) return null;
+  const tileHeight = getTileHeight(col, row) ?? 0;
+  if (tileHeight <= 0) return null;
+  const neighborHeight = getTileHeight(col + dc, row + dr) ?? 0;
+  const position = gridToScreen(col, row);
+  return pointOnWall(
+    point,
+    width / 2 + position.x,
+    height / 2 + position.y,
+    tileHeight,
+    neighborHeight,
+    side
+  ) ? { col, row, height: tileHeight } : null;
+}
+
+export function getTileAtPoint(
+  point,
+  width,
+  height,
+  gridSize,
+  getTileHeight = () => 0,
+  maxElevation = MAX_ELEVATION
+) {
   if (!point) return null;
 
-  const center = (gridSize - 1) / 2;
-  const gridPosition = screenToGrid(point.x - width / 2, point.y - height / 2);
-  const col = Math.round(gridPosition.col);
-  const row = Math.round(gridPosition.row);
+  const highest = Math.min(MAX_ELEVATION, Math.max(0, Math.floor(maxElevation)));
+  const localX = point.x - width / 2;
+  const localY = point.y - height / 2;
+  for (let level = highest; level >= 0; level -= 1) {
+    const grid = screenToGrid(localX, localY + level * elevationStep);
+    const col = Math.round(grid.col);
+    const row = Math.round(grid.row);
+    if (isWithinGrid(col, row, gridSize)
+      && (getTileHeight(col, row) ?? 0) === level
+      && Math.abs(grid.col - col) + Math.abs(grid.row - row) <= 1 + 1e-9) {
+      return { col, row, height: level };
+    }
 
-  return col >= -center && col <= center && row >= -center && row <= center
-    ? { col, row, height: 0 }
-    : null;
+    if (level === 0) continue;
+    const wallTile = getWallTileAtPoint(
+      point, width, height, gridSize, getTileHeight,
+      Math.round(grid.col - 0.5), Math.round(grid.row), "x", 1, 0
+    ) ?? getWallTileAtPoint(
+      point, width, height, gridSize, getTileHeight,
+      Math.round(grid.col), Math.round(grid.row - 0.5), "y", 0, 1
+    );
+    if (wallTile) return wallTile;
+  }
+  return null;
 }
 
 export function attachTileInteraction(canvas, {
@@ -53,6 +130,8 @@ export function attachTileInteraction(canvas, {
   getGridSize,
   camera = { screenToWorld: (point) => point },
   getMultiSelect = () => true,
+  getTileHeight = () => 0,
+  getMaxElevation = () => MAX_ELEVATION,
   selection,
   onHover = () => {},
   onSelectionChange = () => {},
@@ -65,7 +144,14 @@ export function attachTileInteraction(canvas, {
   function tileAtPointer() {
     if (!pointer) return null;
     const { width, height } = getCanvasSize();
-    return getTileAtPoint(camera.screenToWorld(pointer, width, height), width, height, getGridSize());
+    return getTileAtPoint(
+      camera.screenToWorld(pointer, width, height),
+      width,
+      height,
+      getGridSize(),
+      getTileHeight,
+      getMaxElevation()
+    );
   }
 
   function updateHover() {
@@ -97,7 +183,8 @@ export function attachTileInteraction(canvas, {
       lastDragTile = null;
       return;
     }
-    const path = lastDragTile ? tilesOnLine(lastDragTile, tile) : [tile];
+    const path = (lastDragTile ? tilesOnLine(lastDragTile, tile) : [tile])
+      .map((pathTile) => ({ ...pathTile, height: getTileHeight(pathTile.col, pathTile.row) }));
     let changed = false;
     for (const pathTile of path) {
       if (applySelection(pathTile, mode)) changed = true;
@@ -111,7 +198,7 @@ export function attachTileInteraction(canvas, {
     pointermove(event) {
       pointer = canvasPoint(event);
       updateHover();
-      if (dragMode === "add" && !getMultiSelect()) {
+      if (dragMode && (!getMultiSelect() || !event.shiftKey)) {
         dragMode = null;
         lastDragTile = null;
       }
@@ -129,10 +216,9 @@ export function attachTileInteraction(canvas, {
       updateHover();
       if (!getMultiSelect()) return;
 
-      if (event.button === 2 && !getMultiSelect()) return;
-
-      if (event.button === 0 && !getMultiSelect()) {
-        if (!selection.selectOnly(tileAtPointer())) return;
+      const tile = tileAtPointer();
+      if (!event.shiftKey) {
+        if (event.button !== 0 || !selection.selectOnly(tile)) return;
         onSelectionChange(selection.getTiles());
         return;
       }
@@ -140,11 +226,13 @@ export function attachTileInteraction(canvas, {
       const mode = event.button === 0 ? "add" : event.button === 2 ? "remove" : null;
       if (!mode) return;
 
+      const dragModeForGesture = mode === "add" && selection.has(tile) ? "remove" : mode;
+
       event.preventDefault();
-      dragMode = mode;
+      dragMode = dragModeForGesture;
       canvas.setPointerCapture?.(event.pointerId);
-      updateSelection(mode);
-      lastDragTile = tileAtPointer();
+      updateSelection(dragModeForGesture);
+      lastDragTile = tile;
     },
     pointerup(event) {
       pointer = canvasPoint(event);

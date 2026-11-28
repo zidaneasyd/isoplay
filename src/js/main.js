@@ -9,18 +9,20 @@ import {
   drawCachedTileBatch,
   drawGrid,
   drawTile,
+  drawTileColumn,
   drawTileBatch,
   drawTiles,
   countVisibleGridTiles,
   getVisibleTileBounds,
   isTileInBounds,
-} from "./renderer.js?v=render-2";
-import { gridToScreen, tileH } from "./isometric.js";
+} from "./renderer.js?v=render-4";
+import { elevationStep, gridToScreen, MAX_ELEVATION } from "./isometric.js";
 import { createInspector } from "./inspector.js?v=camera-1";
 import { createRenderStats } from "./render-stats.js?v=stats-1";
 import { createGridTiles } from "./grid-model.js";
+import { createElevationModel } from "./elevation-model.js";
 import { createSelectionModel } from "./selection-model.js";
-import { attachTileInteraction } from "./tile-interaction.js?v=camera-1";
+import { attachTileInteraction } from "./tile-interaction.js?v=camera-2";
 import { createTileInfoPanel } from "./tile-info-panel.js";
 import { createSandbox } from "./sandbox.js";
 import { attachInspectorControls } from "./ui-controls.js";
@@ -47,6 +49,12 @@ attachInspectorControls({
   sizeLabel: document.getElementById("size-label"),
 });
 const selection = createSelectionModel();
+const elevationModel = createElevationModel(inspector.getGridSize(), MAX_ELEVATION);
+const elevationValue = document.getElementById("elevation-value");
+
+function getTileHeightAt(col, row) {
+  return elevationModel.getHeightAt(col, row);
+}
 const selectionGeometryCache = createTileBatchCache();
 const panel = createTileInfoPanel(
   document.getElementById("hover-coordinates"),
@@ -67,6 +75,8 @@ const interaction = attachTileInteraction(canvas, {
   getGridSize: inspector.getGridSize,
   camera,
   getMultiSelect: inspector.getMultiSelect,
+  getTileHeight: getTileHeightAt,
+  getMaxElevation: elevationModel.getMaxHeight,
   selection,
   onHover(tile) {
     panel.showHover(tile);
@@ -74,6 +84,7 @@ const interaction = attachTileInteraction(canvas, {
   },
   onSelectionChange(tiles) {
     panel.showActive(tiles);
+    updateElevationReadout();
     requestRender();
   },
 });
@@ -85,8 +96,98 @@ function updateSelectionMode() {
     panel.showActive(selection.getTiles());
   }
   interaction.refreshHover();
+  updateElevationReadout();
   requestRender();
 }
+
+function updateElevationReadout() {
+  const tiles = selection.getTiles();
+  const levels = tiles.map((tile) => tile.height ?? 0);
+  const level = levels.length && levels.every((value) => value === levels[0]) ? levels[0] : null;
+  if (elevationValue) elevationValue.textContent = level === null
+    ? "Campuran"
+    : `${level} (${level * elevationStep}px)`;
+}
+
+function changeSelectedElevation(delta) {
+  const tiles = selection.getTiles();
+  if (!tiles.length) return;
+  const updates = [];
+  for (const tile of tiles) {
+    const height = Math.min(MAX_ELEVATION, Math.max(0, (tile.height ?? 0) + delta));
+    elevationModel.setHeightAt(tile.col, tile.row, height);
+    updates.push({ col: tile.col, row: tile.row, height });
+  }
+  selection.setHeightsAt(updates);
+  const active = selection.getTiles();
+  panel.showActive(active);
+  updateElevationReadout();
+  interaction.refreshHover();
+  requestRender();
+}
+
+document.getElementById("elevation-dec")?.addEventListener("click", () => changeSelectedElevation(-1));
+document.getElementById("elevation-inc")?.addEventListener("click", () => changeSelectedElevation(1));
+updateElevationReadout();
+
+document.getElementById("save-json")?.addEventListener("click", () => {
+  const gridSize = inspector.getGridSize();
+  const center = (gridSize - 1) / 2;
+  const tiles = [];
+  for (let row = -center; row <= center; row += 1) {
+    for (let col = -center; col <= center; col += 1) {
+      const height = elevationModel.getHeightAt(col, row);
+      if (height > 0) tiles.push({ col, row, height });
+    }
+  }
+  const data = { format: "isoplay-world", version: 1, gridSize, elevationStepPx: elevationStep, tiles };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "isoplay-world.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+});
+
+const importJsonButton = document.getElementById("import-json");
+const importJsonFile = document.getElementById("import-json-file");
+importJsonButton?.addEventListener("click", () => importJsonFile?.click());
+importJsonFile?.addEventListener("change", async () => {
+  const file = importJsonFile.files?.[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.format !== "isoplay-world" || data.version !== 1
+      || !Number.isInteger(data.gridSize) || data.gridSize < 9 || data.gridSize > 99
+      || data.gridSize % 2 === 0 || !Array.isArray(data.tiles)) {
+      throw new Error("Format JSON Isoplay tidak valid");
+    }
+    const center = (data.gridSize - 1) / 2;
+    const nextElevations = new Uint8Array(data.gridSize * data.gridSize);
+    for (const tile of data.tiles) {
+      if (!Number.isInteger(tile.col) || !Number.isInteger(tile.row)
+        || Math.abs(tile.col) > center || Math.abs(tile.row) > center
+        || !Number.isSafeInteger(tile.height) || tile.height < 0 || tile.height > MAX_ELEVATION) {
+        throw new Error("Data elevasi tile tidak valid");
+      }
+      nextElevations[(tile.row + center) * data.gridSize + tile.col + center] = tile.height;
+    }
+    elevationModel.replaceHeights(data.gridSize, nextElevations);
+    sizeInput.value = String(data.gridSize);
+    sizeInput.dispatchEvent(new Event("input", { bubbles: true }));
+    selection.clear();
+    panel.showActive(selection.getTiles());
+    updateElevationReadout();
+    cachedGridSize = null;
+    interaction.refreshHover();
+    requestRender();
+  } catch (error) {
+    window.alert?.(`Gagal mengimpor JSON: ${error.message}`);
+  } finally {
+    importJsonFile.value = "";
+  }
+});
 
 multiSelectInput?.addEventListener("change", updateSelectionMode);
 canvas.style.cursor = inspector.getMultiSelect() ? "crosshair" : "";
@@ -125,20 +226,92 @@ function getVisibleGridTileCount(gridSize, bounds) {
   return visibleTileCount;
 }
 
+function comparePainterOrder(a, b) {
+  return (a.col + a.row) - (b.col + b.row)
+    || (a.col - a.row) - (b.col - b.row);
+}
+
+function drawRaisedScene(
+  context,
+  width,
+  height,
+  elevatedTiles,
+  selectedTiles,
+  hoveredTile,
+  bounds,
+  strokeScale,
+  showGrid
+) {
+  const overlays = [];
+  for (const tile of selectedTiles) {
+    overlays.push({
+      tile,
+      fillColor: "rgba(153, 132, 194, 0.5)",
+      strokeColor: "rgba(211, 198, 255, 0.5)",
+    });
+  }
+  if (hoveredTile) {
+    overlays.push({
+      tile: hoveredTile,
+      fillColor: "rgba(189, 121, 82, 0.5)",
+      strokeColor: "rgba(255, 184, 138, 0.5)",
+    });
+  }
+  overlays.sort((a, b) => comparePainterOrder(a.tile, b.tile));
+
+  let elevatedIndex = 0;
+  let overlayIndex = 0;
+  let rendered = 0;
+  const columnStyle = {
+    bounds,
+    strokeColor: showGrid ? "#4c4c4c" : null,
+    strokeWidth: strokeScale,
+    getTileHeight: getTileHeightAt,
+  };
+  while (elevatedIndex < elevatedTiles.length || overlayIndex < overlays.length) {
+    const column = elevatedTiles[elevatedIndex];
+    const overlay = overlays[overlayIndex];
+    if (column && (!overlay || comparePainterOrder(column, overlay.tile) <= 0)) {
+      rendered += drawTileColumn(context, width, height, column, columnStyle);
+      elevatedIndex += 1;
+      continue;
+    }
+    if (isTileInBounds(overlay.tile, bounds)) {
+      const position = gridToScreen(overlay.tile.col, overlay.tile.row);
+      drawTile(
+        context,
+        width / 2 + position.x,
+        height / 2 + position.y - (overlay.tile.height ?? 0) * elevationStep,
+        overlay.fillColor,
+        overlay.strokeColor,
+        2 * strokeScale
+      );
+      rendered += 1;
+    }
+    overlayIndex += 1;
+  }
+  return rendered;
+}
+
 function renderFrame(dt) {
   if (sandbox.isActive()) sandbox.update(dt);
   const renderStartedAt = performance.now();
   const { width, height } = getSize();
   const gridSize = inspector.getGridSize();
   const showGrid = inspector.getShowGrid();
+  if (gridSize !== cachedGridSize) elevationModel.resize(gridSize);
   const visibleBounds = getVisibleTileBounds(camera, width, height);
+  const maxElevation = elevationModel.getMaxHeight();
+  visibleBounds.maxCol += maxElevation / 4;
+  visibleBounds.maxRow += maxElevation / 4;
   const strokeScale = 1 / camera.getState().zoom;
   if (gridSize !== cachedGridSize) {
     cachedGridSize = gridSize;
     gridTiles = createGridTiles(gridSize);
+    elevationModel.bindTiles(gridTiles);
     boardGeometry = typeof globalThis.Path2D === "function" ? createBoardGeometry(gridSize) : null;
+    if (selection.retainWithinGrid(gridSize)) panel.showActive(selection.getTiles());
   }
-  if (selection.retainWithinGrid(gridSize)) panel.showActive(selection.getTiles());
 
   context.clearRect(0, 0, width, height);
   context.save();
@@ -146,13 +319,10 @@ function renderFrame(dt) {
   let renderedTiles;
   let visibleTiles;
   let renderedGridLines = 0;
-  const flatBoardColor = gridTiles.length > 0 ? (gridTiles[0].color ?? "#383838") : null;
-  const canDrawBoard = boardGeometry !== null && flatBoardColor !== null
-    && gridTiles.every((tile) => (tile.color ?? "#383838") === flatBoardColor && (tile.height ?? 0) === 0);
-  if (canDrawBoard) {
+  if (boardGeometry !== null) {
     drawBoard(context, width, height, boardGeometry, {
-      fillColor: flatBoardColor,
-      strokeColor: showGrid ? "#484848" : null,
+      fillColor: "#383838",
+      strokeColor: showGrid ? "#4c4c4c" : null,
       strokeWidth: strokeScale,
     });
     renderedTiles = gridTiles.length;
@@ -167,64 +337,83 @@ function renderFrame(dt) {
     renderedTiles = drawTiles(context, width, height, gridTiles, {
       alreadySorted: true,
       bounds: visibleBounds,
+      strokeColor: showGrid ? "#4c4c4c" : null,
+      strokeWidth: strokeScale,
+      getTileHeight: getTileHeightAt,
     });
     visibleTiles = renderedTiles;
+    renderedGridLines = showGrid ? renderedTiles * 4 : 0;
     drawGrid(context, width, height, gridSize, gridSize, {
       showAxes: inspector.getShowAxes(),
-      showGrid,
+      showGrid: false,
       strokeScale,
-      bounds: visibleBounds,
-      onGridLines(count) { renderedGridLines = count; },
     });
   }
 
   const hoveredTile = interaction.getHoveredTile();
-  const canBatchSelection = selection.hasUniformHeight();
   const hoveredTileIsSelected = selection.has(hoveredTile);
-
-  if (hoveredTile && !hoveredTileIsSelected) {
-    const position = gridToScreen(hoveredTile.col, hoveredTile.row);
-    drawTile(
+  const elevatedTiles = elevationModel.getElevatedTiles();
+  if (boardGeometry !== null && elevatedTiles.length > 0) {
+    renderedTiles += drawRaisedScene(
       context,
-      width / 2 + position.x,
-      height / 2 + position.y - (hoveredTile.height ?? 0) * tileH / 2,
-      "rgba(189, 121, 82, 0.5)",
-      "rgba(255, 184, 138, 0.5)",
-      2 * strokeScale
+      width,
+      height,
+      elevatedTiles,
+      selection.values(),
+      hoveredTileIsSelected ? null : hoveredTile,
+      visibleBounds,
+      strokeScale,
+      showGrid
     );
-    renderedTiles += 1;
-  }
-
-  if (canBatchSelection) {
-    const selectionStyle = {
-      fillColor: "rgba(153, 132, 194, 0.5)",
-      strokeColor: "rgba(211, 198, 255, 0.5)",
-      strokeWidth: 2 * strokeScale,
-    };
-    if (typeof globalThis.Path2D === "function") {
-      const geometry = selectionGeometryCache.get(
-        selection.getRevision(), width, height, selection.values(), { bounds: visibleBounds }
-      );
-      renderedTiles += drawCachedTileBatch(context, geometry, selectionStyle);
-    } else {
-      renderedTiles += drawTileBatch(context, width, height, selection.values(), {
-        bounds: visibleBounds,
-        ...selectionStyle,
-      });
-    }
   } else {
-    for (const tile of selection.values()) {
-      if (!isTileInBounds(tile, visibleBounds)) continue;
-      const position = gridToScreen(tile.col, tile.row);
+    if (hoveredTile && !hoveredTileIsSelected) {
+      const position = gridToScreen(hoveredTile.col, hoveredTile.row);
       drawTile(
         context,
         width / 2 + position.x,
-        height / 2 + position.y - (tile.height ?? 0) * tileH / 2,
-        "rgba(153, 132, 194, 0.5)",
-        "rgba(211, 198, 255, 0.5)",
+        height / 2 + position.y - (hoveredTile.height ?? 0) * elevationStep,
+        "rgba(189, 121, 82, 0.5)",
+        "rgba(255, 184, 138, 0.5)",
         2 * strokeScale
       );
       renderedTiles += 1;
+    }
+
+    if (selection.hasUniformHeight()) {
+      const selectionStyle = {
+        fillColor: "rgba(153, 132, 194, 0.5)",
+        strokeColor: "rgba(211, 198, 255, 0.5)",
+        strokeWidth: 2 * strokeScale,
+      };
+      if (typeof globalThis.Path2D === "function") {
+        const geometry = selectionGeometryCache.get(
+          selection.getRevision(), width, height, selection.values()
+        );
+        renderedTiles += drawCachedTileBatch(context, geometry, {
+          ...selectionStyle,
+          originX: width / 2,
+          originY: height / 2,
+        });
+      } else {
+        renderedTiles += drawTileBatch(context, width, height, selection.values(), {
+          bounds: visibleBounds,
+          ...selectionStyle,
+        });
+      }
+    } else {
+      for (const tile of selection.values()) {
+        if (!isTileInBounds(tile, visibleBounds)) continue;
+        const position = gridToScreen(tile.col, tile.row);
+        drawTile(
+          context,
+          width / 2 + position.x,
+          height / 2 + position.y - (tile.height ?? 0) * elevationStep,
+          "rgba(153, 132, 194, 0.5)",
+          "rgba(211, 198, 255, 0.5)",
+          2 * strokeScale
+        );
+        renderedTiles += 1;
+      }
     }
   }
   context.restore();

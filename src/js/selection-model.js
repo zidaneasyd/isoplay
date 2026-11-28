@@ -20,6 +20,17 @@ export function createSelectionModel() {
       && (a.color ?? null) === (b.color ?? null);
   }
 
+  function updateHeight(col, row, height) {
+    const key = `${col},${row}`;
+    const current = tiles.get(key);
+    if (!current || current.height === height) return false;
+    adjustHeight(current, -1);
+    const updated = { ...current, height };
+    tiles.set(key, updated);
+    adjustHeight(updated, 1);
+    return true;
+  }
+
   return {
     selectOnly(tile) {
       const key = tile ? tileKey(tile) : null;
@@ -56,6 +67,19 @@ export function createSelectionModel() {
       adjustHeight(current, -1);
       revision += 1;
       return true;
+    },
+    setHeightAt(col, row, height) {
+      const changed = updateHeight(col, row, height);
+      if (changed) revision += 1;
+      return changed;
+    },
+    setHeightsAt(updates) {
+      let changed = false;
+      for (const { col, row, height } of updates) {
+        if (updateHeight(col, row, height)) changed = true;
+      }
+      if (changed) revision += 1;
+      return changed;
     },
     clear() {
       if (tiles.size === 0) return false;
