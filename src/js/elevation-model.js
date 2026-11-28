@@ -7,6 +7,16 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   let elevatedTiles = [];
   let tileRanks = new WeakMap();
   let maxHeight = 0;
+  const counts = new Uint32Array(maxElevation + 1);
+
+  function recountHeights() {
+    counts.fill(0);
+    maxHeight = 0;
+    for (const height of heights) {
+      counts[height] += 1;
+      if (height > maxHeight) maxHeight = height;
+    }
+  }
 
   function indexAt(col, row, forSize = size) {
     const center = (forSize - 1) / 2;
@@ -17,11 +27,6 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   function setTileAppearance(tile, height) {
     tile.height = height;
     tile.color = height > 0 ? "#404040" : "#383838";
-  }
-
-  function rebuildMaxHeight() {
-    maxHeight = 0;
-    for (const tile of elevatedTiles) maxHeight = Math.max(maxHeight, tile.height);
   }
 
   function removeElevatedTile(tile) {
@@ -52,7 +57,6 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
     tilesByIndex = new Array(size * size);
     elevatedTiles = [];
     tileRanks = new WeakMap();
-    maxHeight = 0;
     for (let rank = 0; rank < tiles.length; rank += 1) {
       const tile = tiles[rank];
       const index = indexAt(tile.col, tile.row);
@@ -63,7 +67,6 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       tileRanks.set(tile, rank);
       if (height > 0) {
         elevatedTiles.push(tile);
-        maxHeight = Math.max(maxHeight, height);
       }
     }
   }
@@ -85,8 +88,10 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
         if (previousHeight === 0 && height > 0) insertElevatedTile(tile);
         else if (previousHeight > 0 && height === 0) removeElevatedTile(tile);
       }
+      counts[previousHeight] -= 1;
+      counts[height] += 1;
       if (height > maxHeight) maxHeight = height;
-      else if (previousHeight === maxHeight && height < previousHeight) rebuildMaxHeight();
+      else while (maxHeight > 0 && counts[maxHeight] === 0) maxHeight -= 1;
       return true;
     },
     resize(nextSize) {
@@ -106,8 +111,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       tilesByIndex = new Array(size * size);
       elevatedTiles = [];
       tileRanks = new WeakMap();
-      maxHeight = 0;
-      for (const height of heights) maxHeight = Math.max(maxHeight, height);
+      recountHeights();
       return true;
     },
     replaceHeights(nextSize, nextHeights) {
@@ -119,8 +123,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       tilesByIndex = new Array(size * size);
       elevatedTiles = [];
       tileRanks = new WeakMap();
-      maxHeight = 0;
-      for (const height of heights) maxHeight = Math.max(maxHeight, height);
+      recountHeights();
     },
     bindTiles,
     getElevatedTiles() {

@@ -16,7 +16,7 @@ import {
   getVisibleTileBounds,
   isTileInBounds,
 } from "./renderer.js?v=render-4";
-import { elevationStep, gridToScreen, MAX_ELEVATION } from "./isometric.js";
+import { elevationStep, gridToScreen, MAX_ELEVATION, tileH, tileW } from "./isometric.js";
 import { createInspector } from "./inspector.js?v=camera-1";
 import { createRenderStats } from "./render-stats.js?v=stats-1";
 import { createGridTiles } from "./grid-model.js";
@@ -268,28 +268,44 @@ function drawRaisedScene(
     strokeWidth: strokeScale,
     getTileHeight: getTileHeightAt,
   };
+  let batchStyle = null;
+  const flushOverlays = () => {
+    if (batchStyle === null) return;
+    context.fillStyle = batchStyle.fillColor;
+    context.fill();
+    context.strokeStyle = batchStyle.strokeColor;
+    context.lineWidth = 2 * strokeScale;
+    context.stroke();
+    batchStyle = null;
+  };
   while (elevatedIndex < elevatedTiles.length || overlayIndex < overlays.length) {
     const column = elevatedTiles[elevatedIndex];
     const overlay = overlays[overlayIndex];
     if (column && (!overlay || comparePainterOrder(column, overlay.tile) <= 0)) {
+      flushOverlays();
       rendered += drawTileColumn(context, width, height, column, columnStyle);
       elevatedIndex += 1;
       continue;
     }
     if (isTileInBounds(overlay.tile, bounds)) {
+      if (batchStyle !== null && batchStyle.fillColor !== overlay.fillColor) flushOverlays();
+      if (batchStyle === null) {
+        context.beginPath();
+        batchStyle = overlay;
+      }
       const position = gridToScreen(overlay.tile.col, overlay.tile.row);
-      drawTile(
-        context,
-        width / 2 + position.x,
-        height / 2 + position.y - (overlay.tile.height ?? 0) * elevationStep,
-        overlay.fillColor,
-        overlay.strokeColor,
-        2 * strokeScale
-      );
+      const centerX = width / 2 + position.x;
+      const centerY = height / 2 + position.y - (overlay.tile.height ?? 0) * elevationStep;
+      context.moveTo(centerX, centerY - tileH / 2);
+      context.lineTo(centerX + tileW / 2, centerY);
+      context.lineTo(centerX, centerY + tileH / 2);
+      context.lineTo(centerX - tileW / 2, centerY);
+      context.closePath();
       rendered += 1;
     }
     overlayIndex += 1;
   }
+  flushOverlays();
   return rendered;
 }
 

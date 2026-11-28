@@ -112,7 +112,6 @@ export function getTileAtPoint(
       return { col, row, height: level };
     }
 
-    if (level === 0) continue;
     const wallTile = getWallTileAtPoint(
       point, width, height, gridSize, getTileHeight,
       Math.round(grid.col - 0.5), Math.round(grid.row), "x", 1, 0
