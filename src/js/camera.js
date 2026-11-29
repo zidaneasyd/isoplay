@@ -49,6 +49,7 @@ export function attachCameraControls(canvas, {
   camera,
   getCanvasSize,
   onChange = () => {},
+  onRotate = () => {},
   getDefaultCursor = () => "",
 }) {
   let panPointer = null;
@@ -79,7 +80,7 @@ export function attachCameraControls(canvas, {
     pointerdown(event) {
       if (event.button !== 1) return;
       event.preventDefault();
-      panPointer = { id: event.pointerId, ...canvasPoint(event) };
+      panPointer = { id: event.pointerId, ...canvasPoint(event), rotate: Boolean(event.shiftKey), distanceX: 0 };
       canvas.setPointerCapture?.(event.pointerId);
       setCursor("grabbing");
     },
@@ -88,10 +89,17 @@ export function attachCameraControls(canvas, {
       const point = canvasPoint(event);
       const dx = point.x - panPointer.x;
       const dy = point.y - panPointer.y;
-      panPointer = { id: panPointer.id, ...point };
+      panPointer = { ...panPointer, ...point, distanceX: panPointer.distanceX + dx };
       if (dx === 0 && dy === 0) return;
-      camera.panBy(dx, dy);
-      onChange();
+      if (panPointer.rotate) {
+        if (Math.abs(panPointer.distanceX) >= 48) {
+          onRotate(panPointer.distanceX < 0 ? "left" : "right");
+          panPointer = { ...panPointer, distanceX: 0 };
+        }
+      } else {
+        camera.panBy(dx, dy);
+        onChange();
+      }
     },
     pointerup: finishPan,
     pointercancel: finishPan,

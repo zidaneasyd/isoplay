@@ -432,7 +432,7 @@ export function drawGrid(
   height,
   gridWidth,
   gridHeight = gridWidth,
-  { showAxes = true, showGrid = true, strokeScale = 1, bounds = null, onGridLines = null } = {}
+  { showAxes = true, showGrid = true, strokeScale = 1, bounds = null, onGridLines = null, axisRotation = 0 } = {}
 ) {
   // Cell coordinates are centered on the world origin; odd dimensions put (0, 0) on a cell.
   const colCenter = (gridWidth - 1) / 2;
@@ -504,24 +504,36 @@ export function drawGrid(
 
   if (!showAxes) return renderedGridCells;
 
-  const colAxisStart = gridToScreen(-gridWidth / 2, 0);
-  const colAxisEnd = gridToScreen(gridWidth / 2, 0);
-  const rowAxisStart = gridToScreen(0, -gridHeight / 2);
-  const rowAxisEnd = gridToScreen(0, gridHeight / 2);
+  const rotation = ((axisRotation % 4) + 4) % 4;
+  const axes = [
+    [{ axis: "col", sign: 1 }, { axis: "row", sign: 1 }],
+    [{ axis: "row", sign: 1 }, { axis: "col", sign: -1 }],
+    [{ axis: "col", sign: -1 }, { axis: "row", sign: -1 }],
+    [{ axis: "row", sign: -1 }, { axis: "col", sign: 1 }],
+  ][rotation];
 
-  context.beginPath();
-  context.moveTo(originX + colAxisStart.x, originY + colAxisStart.y);
-  context.lineTo(originX + colAxisEnd.x, originY + colAxisEnd.y);
-  context.strokeStyle = "#3b82f6";
-  context.lineWidth = strokeScale;
-  context.stroke();
+  function drawAxis({ axis, sign }, color, positiveLabel, negativeLabel) {
+    const extent = axis === "col" ? gridWidth / 2 : gridHeight / 2;
+    const positive = axis === "col"
+      ? gridToScreen(sign * extent, 0)
+      : gridToScreen(0, sign * extent);
+    const negative = { x: -positive.x, y: -positive.y };
+    context.beginPath();
+    context.moveTo(originX + negative.x, originY + negative.y);
+    context.lineTo(originX + positive.x, originY + positive.y);
+    context.strokeStyle = color;
+    context.lineWidth = strokeScale;
+    context.stroke();
 
-  context.beginPath();
-  context.moveTo(originX + rowAxisStart.x, originY + rowAxisStart.y);
-  context.lineTo(originX + rowAxisEnd.x, originY + rowAxisEnd.y);
-  context.strokeStyle = "#ef4444";
-  context.lineWidth = strokeScale;
-  context.stroke();
+    const length = Math.hypot(positive.x, positive.y) || 1;
+    context.fillStyle = color;
+    context.fillText?.(positiveLabel,
+      originX + positive.x + positive.x / length * 9 * strokeScale,
+      originY + positive.y + positive.y / length * 9 * strokeScale);
+    context.fillText?.(negativeLabel,
+      originX + negative.x - positive.x / length * 8 * strokeScale,
+      originY + negative.y - positive.y / length * 8 * strokeScale);
+  }
 
   const yAxisTipX = originX;
   const yAxisTipY = originY - 40;
@@ -542,16 +554,11 @@ export function drawGrid(
   context.lineWidth = strokeScale;
   context.stroke();
 
-  const axisLabelSize = 10 * strokeScale;
-  context.font = `600 ${axisLabelSize}px system-ui, sans-serif`;
+  context.font = `600 ${10 * strokeScale}px system-ui, sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillStyle = "#3b82f6";
-  context.fillText?.("+X", originX + colAxisEnd.x + 9 * strokeScale, originY + colAxisEnd.y);
-  context.fillText?.("-X", originX + colAxisStart.x - 8 * strokeScale, originY + colAxisStart.y);
-  context.fillStyle = "#ef4444";
-  context.fillText?.("+Y", originX + rowAxisEnd.x - 2 * strokeScale, originY + rowAxisEnd.y + 9 * strokeScale);
-  context.fillText?.("-Y", originX + rowAxisStart.x + 8 * strokeScale, originY + rowAxisStart.y - 5 * strokeScale);
+  drawAxis(axes[0], "#3b82f6", "+X", "-X");
+  drawAxis(axes[1], "#ef4444", "+Y", "-Y");
   context.fillStyle = "#22c55e";
   context.fillText?.("+Z", yAxisTipX, yAxisTipY - 8 * strokeScale);
 

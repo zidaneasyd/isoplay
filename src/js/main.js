@@ -50,6 +50,7 @@ attachInspectorControls({
 });
 const selection = createSelectionModel();
 const elevationModel = createElevationModel(inspector.getGridSize(), MAX_ELEVATION);
+let planeOrientation = 0;
 const elevationValue = document.getElementById("elevation-value");
 
 function getTileHeightAt(col, row) {
@@ -70,6 +71,7 @@ const renderStats = createRenderStats({
 const camera = createCamera();
 const sandbox = createSandbox();
 let requestRender = () => {};
+
 const interaction = attachTileInteraction(canvas, {
   getCanvasSize: getSize,
   getGridSize: inspector.getGridSize,
@@ -195,6 +197,9 @@ canvas.style.cursor = inspector.getMultiSelect() ? "crosshair" : "";
 attachCameraControls(canvas, {
   camera,
   getCanvasSize: getSize,
+  onRotate(direction) {
+    rotatePlane(direction);
+  },
   onChange() {
     interaction.refreshHover();
     requestRender();
@@ -204,9 +209,21 @@ attachCameraControls(canvas, {
 
 resetCameraButton?.addEventListener("click", () => {
   camera.reset();
+  while (planeOrientation !== 0) rotatePlane(planeOrientation === 1 ? "right" : "left", false);
+  panel.showActive(selection.getTiles());
   interaction.refreshHover();
   requestRender();
 });
+
+function rotatePlane(direction, render = true) {
+  if (!elevationModel.rotate(direction)) return;
+  selection.rotate(direction);
+  planeOrientation = (planeOrientation + (direction === "left" ? 1 : 3)) % 4;
+  panel.showActive(selection.getTiles());
+  cachedGridSize = null;
+  interaction.refreshHover();
+  if (render) requestRender();
+}
 
 let cachedGridSize = null;
 let gridTiles = [];
@@ -348,6 +365,7 @@ function renderFrame(dt) {
       showAxes: inspector.getShowAxes(),
       showGrid: false,
       strokeScale,
+      axisRotation: planeOrientation,
     });
   } else {
     renderedTiles = drawTiles(context, width, height, gridTiles, {
@@ -363,6 +381,7 @@ function renderFrame(dt) {
       showAxes: inspector.getShowAxes(),
       showGrid: false,
       strokeScale,
+      axisRotation: planeOrientation,
     });
   }
 
