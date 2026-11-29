@@ -72,6 +72,25 @@ export function drawCubeObject(context, width, height, object, definition, {
   return true;
 }
 
+export function drawCubeObjectPreview(context, width, height, object, definition, {
+  getTileHeight = () => 0,
+  strokeWidth = 1,
+} = {}) {
+  if (!object || !definition) return false;
+  const geometry = getCubeGeometry(width, height, object, definition, getTileHeight);
+  context.beginPath();
+  for (const face of [geometry.left, geometry.right, geometry.top]) {
+    context.moveTo(face[0].x, face[0].y);
+    for (const point of face.slice(1)) context.lineTo(point.x, point.y);
+    context.closePath();
+  }
+  context.strokeStyle = "#60a5fa";
+  context.lineWidth = strokeWidth;
+  context.lineJoin = "round";
+  context.stroke();
+  return true;
+}
+
 export function isPointOnCubeObject(point, width, height, object, definition, {
   getTileHeight = () => 0,
 } = {}) {

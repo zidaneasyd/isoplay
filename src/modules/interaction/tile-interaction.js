@@ -133,6 +133,7 @@ export function attachTileInteraction(canvas, {
   getMaxElevation = () => MAX_ELEVATION,
   getObjectAtPoint = () => null,
   onObjectSelect = () => {},
+  onEmptyObjectClick = () => {},
   selection,
   onHover = () => {},
   onSelectionChange = () => {},
@@ -163,7 +164,7 @@ export function attachTileInteraction(canvas, {
   }
 
   function updateHover() {
-    const nextTile = getMultiSelect() ? tileAtPointer() : null;
+    const nextTile = tileAtPointer();
     const unchanged = sameTile(hoveredTile, nextTile);
     hoveredTile = nextTile;
     if (unchanged) return;
@@ -222,10 +223,12 @@ export function attachTileInteraction(canvas, {
     pointerdown(event) {
       pointer = canvasPoint(event);
       updateHover();
-      if (event.button === 0 && !event.shiftKey) {
+      if (!getMultiSelect() && event.button === 0 && !event.shiftKey) {
         const object = objectAtPointer();
         onObjectSelect(object);
         if (object) return;
+        onEmptyObjectClick(tileAtPointer());
+        return;
       }
       if (!getMultiSelect()) return;
 

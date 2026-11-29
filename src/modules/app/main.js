@@ -25,6 +25,7 @@ import { createObjectModel } from "../models/object-model.js";
 import { createSelectionModel } from "../models/selection-model.js";
 import {
   drawCubeObject,
+  drawCubeObjectPreview,
   drawCubeObjectSelection,
   isPointOnCubeObject,
 } from "../rendering/object-renderer.js";
@@ -39,10 +40,11 @@ const sizeInput = document.getElementById("grid-size");
 const sizeValue = document.getElementById("grid-size-value");
 const axesInput = document.getElementById("show-axes");
 const gridInput = document.getElementById("show-grid");
-const multiSelectInput = document.getElementById("tile-selection") ?? document.getElementById("multi-select");
+const tileToolButton = document.getElementById("tile-tool");
+const objectToolButton = document.getElementById("object-tool");
 const sandboxModeInput = document.getElementById("sandbox-mode");
 const resetCameraButton = document.getElementById("reset-camera");
-const inspector = createInspector(sizeInput, sizeValue, axesInput, gridInput, multiSelectInput);
+const inspector = createInspector(sizeInput, sizeValue, axesInput, gridInput, null);
 attachInspectorControls({
   panel: document.getElementById("left-panel"),
   panelToggle: document.getElementById("panel-toggle"),
@@ -63,6 +65,7 @@ const objectDetails = document.getElementById("object-details");
 const objectCount = document.getElementById("object-count");
 const cameraModeDropdown = document.getElementById("camera-mode");
 let activeObjectId = null;
+let activeTool = "object";
 let cameraFollowMode = false;
 function getObjectDisplayName(object) {
   const match = object?.id?.match(/(\d+)$/);
@@ -124,7 +127,7 @@ function setActiveObject(object) {
     selection.clear();
     panel.showActive([]);
     updateElevationReadout();
-    syncAddObjectButton();
+
   }
   if (activeObjectId === nextId) {
     if (clearedTiles) requestRender();
@@ -132,7 +135,7 @@ function setActiveObject(object) {
   }
   activeObjectId = nextId;
   syncObjectsPanel();
-  syncAddObjectButton();
+
   requestRender();
 }
 objectsList?.addEventListener("click", (event) => {
@@ -232,23 +235,6 @@ function resetEditorHistory() {
   redoHistory.length = 0;
   syncHistoryButtons();
 }
-function getActiveTile() {
-  const selectedTiles = selection.getTiles();
-  return selectedTiles[selectedTiles.length - 1] ?? null;
-}
-function syncAddObjectButton() {
-  const button = document.getElementById("add-object");
-  if (!button) return;
-  const activeTile = getActiveTile();
-  const center = (inspector.getGridSize() - 1) / 2;
-  const activeTileIsInGrid = activeTile
-    && Math.abs(activeTile.col) <= center
-    && Math.abs(activeTile.row) <= center;
-  button.disabled = !activeTileIsInGrid || objectModel.hasAt(activeTile.col, activeTile.row);
-  button.title = activeTile
-    ? `Tambah kubus (${activeTile.col}, ${activeTile.row})`
-    : "Pilih tile untuk menambahkan kubus";
-}
 function rotateHistoryCoordinates(direction) {
   const remap = (tile) => {
     const col = direction === "left" ? -tile.row : tile.row;
@@ -284,12 +270,12 @@ function applyHistoryCommand(command, reverse) {
       for (const object of command.removedObjects ?? []) objectModel.restore(object);
     }
     syncObjectsPanel();
-    syncAddObjectButton();
+
   } else if (command.type === "object-add") {
     if (reverse) objectModel.remove(command.object.id);
     else objectModel.restore(command.object);
     syncObjectsPanel();
-    syncAddObjectButton();
+
   }
   applyingHistory = false;
   cachedGridSize = null;
@@ -305,11 +291,20 @@ const interaction = attachTileInteraction(canvas, {
   getCanvasSize: getSize,
   getGridSize: inspector.getGridSize,
   camera,
-  getMultiSelect: inspector.getMultiSelect,
+  getMultiSelect: () => activeTool === "tile",
   getTileHeight: getTileHeightAt,
   getMaxElevation: elevationModel.getMaxHeight,
   getObjectAtPoint,
   onObjectSelect: setActiveObject,
+  onEmptyObjectClick(tile) {
+    if (!tile || objectModel.hasAt(tile.col, tile.row)) return;
+    const object = objectModel.addCubeAt(tile.col, tile.row);
+    if (!object) return;
+    activeObjectId = object.id;
+    syncObjectsPanel();
+    recordCommand({ type: "object-add", object });
+    requestRender();
+  },
   selection,
   onHover(tile) {
     panel.showHover(tile);
@@ -319,19 +314,27 @@ const interaction = attachTileInteraction(canvas, {
     panel.showActive(tiles);
     activeObjectId = null;
     syncObjectsPanel();
-    syncAddObjectButton();
+
     updateElevationReadout();
     requestRender();
   },
 });
 
-function updateSelectionMode() {
-  canvas.style.cursor = inspector.getMultiSelect() ? "crosshair" : "";
-  if (!inspector.getMultiSelect()) {
+function updateSelectionMode(tool = activeTool) {
+  activeTool = tool === "tile" ? "tile" : "object";
+  const tileActive = activeTool === "tile";
+  tileToolButton?.classList.toggle("is-active", tileActive);
+  tileToolButton?.setAttribute("aria-pressed", String(tileActive));
+  objectToolButton?.classList.toggle("is-active", !tileActive);
+  objectToolButton?.setAttribute("aria-pressed", String(!tileActive));
+  canvas.style.cursor = tileActive ? "crosshair" : "";
+  if (!tileActive) {
     selection.clear();
     panel.showActive(selection.getTiles());
+    activeObjectId = null;
+    syncObjectsPanel();
   }
-  syncAddObjectButton();
+
   interaction.refreshHover();
   updateElevationReadout();
   requestRender();
@@ -375,19 +378,11 @@ document.getElementById("elevation-dec")?.addEventListener("click", () => change
 document.getElementById("elevation-inc")?.addEventListener("click", () => changeSelectedElevation(1));
 updateElevationReadout();
 
-document.getElementById("add-object")?.addEventListener("click", () => {
-  const activeTile = getActiveTile();
-  if (!activeTile) return;
-  const object = objectModel.addCubeAt(activeTile.col, activeTile.row);
-  if (!object) return;
-  activeObjectId = object.id;
-  syncObjectsPanel();
-  recordCommand({ type: "object-add", object });
-  syncAddObjectButton();
-  requestRender();
-});
-
 document.getElementById("save-json")?.addEventListener("click", () => {
+  const requestedName = window.prompt?.("Nama berkas JSON:", "isoplay-world");
+  if (requestedName === null || requestedName === undefined) return;
+  const baseName = requestedName.trim().replace(/[<>:\"/\\|?*\u0000-\u001f]/g, "-").replace(/\.json$/i, "");
+  if (!baseName) return;
   const gridSize = inspector.getGridSize();
   const center = (gridSize - 1) / 2;
   const tiles = [];
@@ -404,12 +399,15 @@ document.getElementById("save-json")?.addEventListener("click", () => {
     elevationStepPx: elevationStep,
     axisOrientation: planeOrientation,
     tiles,
+    objects: objectModel.getObjects().map(({ id, definitionId, col, row }) => ({
+      id, definitionId, col, row,
+    })),
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "isoplay-world.json";
+  link.download = `${baseName}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 });
@@ -425,6 +423,7 @@ importJsonFile?.addEventListener("change", async () => {
     if (data.format !== "isoplay-world" || data.version !== 1
       || !Number.isInteger(data.gridSize) || data.gridSize < 9 || data.gridSize > 301
       || data.gridSize % 2 === 0 || !Array.isArray(data.tiles)
+      || (data.objects !== undefined && !Array.isArray(data.objects))
       || (data.axisOrientation !== undefined
         && (!Number.isInteger(data.axisOrientation) || data.axisOrientation < 0 || data.axisOrientation > 3))) {
       throw new Error("Format JSON Isoplay tidak valid");
@@ -439,18 +438,37 @@ importJsonFile?.addEventListener("change", async () => {
       }
       nextElevations[(tile.row + center) * data.gridSize + tile.col + center] = tile.height;
     }
+    const nextObjects = (data.objects ?? []).map((object) => ({
+      id: object?.id,
+      definitionId: object?.definitionId,
+      col: object?.col,
+      row: object?.row,
+    }));
+    const objectIds = new Set();
+    const objectCells = new Set();
+    for (const object of nextObjects) {
+      const cell = `${object.col},${object.row}`;
+      if (typeof object.id !== "string" || object.id.length === 0 || objectIds.has(object.id)
+        || object.definitionId !== "cube" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
+        || Math.abs(object.col) > center || Math.abs(object.row) > center || objectCells.has(cell)) {
+        throw new Error("Data objek tidak valid");
+      }
+      objectIds.add(object.id);
+      objectCells.add(cell);
+    }
     elevationModel.replaceHeights(data.gridSize, nextElevations);
     objectModel.clear();
+    for (const object of nextObjects) objectModel.restore(object);
     activeObjectId = null;
     syncObjectsPanel();
-    syncAddObjectButton();
+
     planeOrientation = data.axisOrientation ?? 0;
     sizeInput.value = String(data.gridSize);
     applyingHistory = true;
     sizeInput.dispatchEvent(new Event("input", { bubbles: true }));
     applyingHistory = false;
     selection.clear();
-    syncAddObjectButton();
+
     panel.showActive(selection.getTiles());
     updateElevationReadout();
     resetEditorHistory();
@@ -464,9 +482,10 @@ importJsonFile?.addEventListener("change", async () => {
   }
 });
 
-multiSelectInput?.addEventListener("change", updateSelectionMode);
-canvas.style.cursor = inspector.getMultiSelect() ? "crosshair" : "";
-syncAddObjectButton();
+tileToolButton?.addEventListener("click", () => updateSelectionMode("tile"));
+objectToolButton?.addEventListener("click", () => updateSelectionMode("object"));
+updateSelectionMode("object");
+
 
 attachCameraControls(canvas, {
   camera,
@@ -478,7 +497,7 @@ attachCameraControls(canvas, {
     interaction.refreshHover();
     requestRender();
   },
-  getDefaultCursor: () => inspector.getMultiSelect() ? "crosshair" : "",
+  getDefaultCursor: () => activeTool === "tile" ? "crosshair" : "",
 });
 
 resetCameraButton?.addEventListener("click", () => {
@@ -497,7 +516,7 @@ function rotatePlane(direction, render = true) {
   rotateHistoryCoordinates(direction);
   planeOrientation = (planeOrientation + (direction === "left" ? 1 : 3)) % 4;
   panel.showActive(selection.getTiles());
-  syncAddObjectButton();
+
   cachedGridSize = null;
   interaction.refreshHover();
   if (render) requestRender();
@@ -656,7 +675,7 @@ function renderFrame(dt) {
     boardGeometry = typeof globalThis.Path2D === "function" ? createBoardGeometry(gridSize) : null;
     if (selection.retainWithinGrid(gridSize)) {
       panel.showActive(selection.getTiles());
-      syncAddObjectButton();
+
     }
   }
 
@@ -665,6 +684,8 @@ function renderFrame(dt) {
   camera.applyToContext(context, width, height);
   let renderedTiles;
   let visibleTiles;
+  const hoveredTile = interaction.getHoveredTile();
+  const hoveredTileIsSelected = selection.has(hoveredTile);
   let renderedGridLines = 0;
   const objects = objectModel.getObjects();
   if (boardGeometry !== null) {
@@ -710,8 +731,6 @@ function renderFrame(dt) {
     });
   }
 
-  const hoveredTile = interaction.getHoveredTile();
-  const hoveredTileIsSelected = selection.has(hoveredTile);
   const elevatedTiles = elevationModel.getElevatedTiles();
   if (boardGeometry !== null && (elevatedTiles.length > 0 || objects.length > 0)) {
     renderedTiles += drawRaisedScene(
@@ -721,13 +740,13 @@ function renderFrame(dt) {
       elevatedTiles,
       objects,
       selection.values(),
-      hoveredTileIsSelected ? null : hoveredTile,
+      activeTool === "tile" && !hoveredTileIsSelected ? hoveredTile : null,
       visibleBounds,
       strokeScale,
       showGrid
     );
   } else {
-    if (hoveredTile && !hoveredTileIsSelected) {
+    if (activeTool === "tile" && hoveredTile && !hoveredTileIsSelected) {
       const position = gridToScreen(hoveredTile.col, hoveredTile.row);
       drawTile(
         context,
@@ -776,6 +795,14 @@ function renderFrame(dt) {
         renderedTiles += 1;
       }
     }
+  }
+
+  if (activeTool === "object" && hoveredTile
+    && !objectModel.hasAt(hoveredTile.col, hoveredTile.row)) {
+    drawCubeObjectPreview(context, width, height, hoveredTile, objectModel.getDefinition("cube"), {
+      getTileHeight: getTileHeightAt,
+      strokeWidth: strokeScale,
+    });
   }
 
   const activeObject = objects.find((object) => object.id === activeObjectId);
@@ -836,7 +863,7 @@ sizeInput.addEventListener("input", () => {
     }
   }
   elevationModel.resize(nextSize);
-  syncAddObjectButton();
+
   editorGridSize = nextSize;
   if (!applyingHistory) recordCommand({ type: "resize", beforeSize: previousSize, afterSize: nextSize, removedTiles, removedObjects });
 });

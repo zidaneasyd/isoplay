@@ -36,6 +36,13 @@
       position: relative;
       width: 100vw;
       height: 100vh;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input, textarea, [contenteditable="true"] {
+      user-select: text;
+      -webkit-user-select: text;
     }
 
     .main {
@@ -526,7 +533,8 @@ canvas { position: fixed; inset: 0; z-index: 0; display: block; width: 100vw; he
 .right-box.is-expanded .right-col-left { width:50%; min-width:50%; }
 .objects-list .object-item {
   width:100%;
-  min-height:0;
+  flex:0 0 26px;
+  min-height:26px;
   border:0;
   background:transparent;
   box-shadow:none;
@@ -536,6 +544,7 @@ canvas { position: fixed; inset: 0; z-index: 0; display: block; width: 100vw; he
   text-align:left;
   appearance:none;
 }
+.objects-list { max-height:249px; }
 .objects-list .object-item:hover { background-color:#171c24; }
 .objects-list .object-item.is-active { background-color:#1e2636; }
 .inspector-list { flex: 1; min-height: 0; }
@@ -564,11 +573,13 @@ canvas { position: fixed; inset: 0; z-index: 0; display: block; width: 100vw; he
 .main-state { top:auto; bottom:34px; left:calc(18vw + 20px); right:auto; width:min(30vw,220px); }
 .topbar-button { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; padding:5px; border:1px solid #262e3d; border-radius:5px; color:#9ca3af; background:#11141a; cursor:pointer; }
 .topbar-button:hover:not(:disabled) { color:#e5e7eb; background:#171c24; }
+.topbar-button.is-active { color:#bfdbfe; border-color:#3b82f6; background:#17243a; }
+.topbar-button.is-active:hover:not(:disabled) { color:#dbeafe; background:#1d2d49; }
 .topbar-button:disabled { opacity:.4; cursor:not-allowed; }
 .topbar-button.add-object-button { color:#9ca3af; }
 .topbar-button.add-object-button:disabled { opacity:.8; }
 .topbar-button svg { width:14px; height:14px; }
-.help-footer { position:fixed; z-index:15; bottom:10px; left:calc(18vw + 20px); right:calc(30vw + 20px); color:#6b7280; text-align:center; font-size:10px; pointer-events:none; }
+.help-footer { position:fixed; z-index:15; bottom:10px; left:calc(18vw + 20px); right:calc(var(--active-right-box-width) + 20px); display:flex; justify-content:flex-start; align-items:center; color:#6b7280; text-align:left; font-size:10px; pointer-events:none; }
 .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media (max-width:760px) {
   .sidebar { width:190px; min-width:190px; }
