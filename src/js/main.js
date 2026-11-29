@@ -93,6 +93,20 @@ function resetEditorHistory() {
   redoHistory.length = 0;
   syncHistoryButtons();
 }
+function rotateHistoryCoordinates(direction) {
+  const remap = (tile) => {
+    const col = direction === "left" ? -tile.row : tile.row;
+    const row = direction === "left" ? tile.col : -tile.col;
+    return { ...tile, col: col === 0 ? 0 : col, row: row === 0 ? 0 : row };
+  };
+  for (const command of [...history, ...redoHistory]) {
+    if (command.type === "elevation") command.changes = command.changes.map((change) => {
+      const rotated = remap(change);
+      return { ...change, col: rotated.col, row: rotated.row };
+    });
+    else if (command.type === "resize") command.removedTiles = command.removedTiles.map(remap);
+  }
+}
 function applyHistoryCommand(command, reverse) {
   applyingHistory = true;
   if (command.type === "elevation") {
@@ -282,6 +296,7 @@ resetCameraButton?.addEventListener("click", () => {
 function rotatePlane(direction, render = true) {
   if (!elevationModel.rotate(direction)) return;
   selection.rotate(direction);
+  rotateHistoryCoordinates(direction);
   planeOrientation = (planeOrientation + (direction === "left" ? 1 : 3)) % 4;
   panel.showActive(selection.getTiles());
   cachedGridSize = null;
