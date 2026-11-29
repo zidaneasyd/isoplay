@@ -35,14 +35,14 @@ test("inspector updates the grid size and output when the slider changes", () =>
   }
 });
 
-test("inspector clamps plane sizes to the supported 9 through 99 range", () => {
-  const input = createInput(100);
+test("inspector clamps plane sizes to the supported 9 through 301 range", () => {
+  const input = createInput(999);
   const output = {};
   const inspector = createInspector(input, output);
 
-  assert.equal(inspector.getGridSize(), 99);
-  assert.equal(input.value, "99");
-  assert.equal(output.value, "99 \u00d7 99");
+  assert.equal(inspector.getGridSize(), 301);
+  assert.equal(input.value, "301");
+  assert.equal(output.value, "301 \u00d7 301");
 
   input.value = "8";
   input.dispatch("input");

@@ -233,7 +233,7 @@ importJsonFile?.addEventListener("change", async () => {
   try {
     const data = JSON.parse(await file.text());
     if (data.format !== "isoplay-world" || data.version !== 1
-      || !Number.isInteger(data.gridSize) || data.gridSize < 9 || data.gridSize > 99
+      || !Number.isInteger(data.gridSize) || data.gridSize < 9 || data.gridSize > 301
       || data.gridSize % 2 === 0 || !Array.isArray(data.tiles)
       || (data.axisOrientation !== undefined
         && (!Number.isInteger(data.axisOrientation) || data.axisOrientation < 0 || data.axisOrientation > 3))) {
