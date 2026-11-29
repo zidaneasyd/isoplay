@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRenderScheduler } from "../src/js/animation.js";
+import { createRenderScheduler } from "../src/modules/rendering/animation.js";
 
 function withAnimationFrame(callback) {
   const originalRequest = globalThis.requestAnimationFrame;

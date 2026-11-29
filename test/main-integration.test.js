@@ -94,7 +94,7 @@ test("application startup wires resize, grid input, and render loop", async () =
   };
 
   try {
-    await import(`../src/js/main.js?test=${Date.now()}`);
+    await import(`../src/modules/app/main.js?test=${Date.now()}`);
 
     assert.deepEqual([canvas.width, canvas.height], [1600, 1200]);
     assert.deepEqual(calls.transforms, [[2, 0, 0, 2, 0, 0]]);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gridToScreen, screenToGrid, tileW, tileH } from "../src/js/isometric.js";
+import { gridToScreen, screenToGrid, tileW, tileH } from "../src/modules/core/isometric.js";
 
 test("grid and screen conversion round-trips every cell in a 4x4 grid", () => {
   for (let col = 0; col < 4; col += 1) {

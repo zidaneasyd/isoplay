@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachCameraControls, createCamera } from "../src/js/camera.js";
+import { attachCameraControls, createCamera } from "../src/modules/core/camera.js";
 
 function makeCanvas() {
   const listeners = new Map();

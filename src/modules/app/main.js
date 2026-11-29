@@ -1,7 +1,7 @@
-import { createCanvas } from "./canvas.js";
-import { attachCameraControls, createCamera } from "./camera.js?v=camera-1";
-import { createRenderScheduler } from "./animation.js?v=render-2";
-import { preventBrowserZoom } from "./browser-controls.js";
+import { createCanvas } from "../core/canvas.js";
+import { attachCameraControls, createCamera } from "../core/camera.js?v=camera-1";
+import { createRenderScheduler } from "../rendering/animation.js?v=render-2";
+import { preventBrowserZoom } from "../controls/browser-controls.js";
 import {
   createBoardGeometry,
   createTileBatchCache,
@@ -15,17 +15,17 @@ import {
   countVisibleGridTiles,
   getVisibleTileBounds,
   isTileInBounds,
-} from "./renderer.js?v=render-4";
-import { elevationStep, gridToScreen, MAX_ELEVATION, tileH, tileW } from "./isometric.js";
-import { createInspector } from "./inspector.js?v=camera-1";
-import { createRenderStats } from "./render-stats.js?v=stats-1";
-import { createGridTiles } from "./grid-model.js";
-import { createElevationModel } from "./elevation-model.js";
-import { createSelectionModel } from "./selection-model.js";
-import { attachTileInteraction } from "./tile-interaction.js?v=camera-2";
-import { createTileInfoPanel } from "./tile-info-panel.js";
-import { createSandbox } from "./sandbox.js";
-import { attachInspectorControls } from "./ui-controls.js";
+} from "../rendering/renderer.js?v=render-4";
+import { elevationStep, gridToScreen, MAX_ELEVATION, tileH, tileW } from "../core/isometric.js";
+import { createInspector } from "../controls/inspector.js?v=camera-1";
+import { createRenderStats } from "../rendering/render-stats.js?v=stats-1";
+import { createGridTiles } from "../models/grid-model.js";
+import { createElevationModel } from "../models/elevation-model.js";
+import { createSelectionModel } from "../models/selection-model.js";
+import { attachTileInteraction } from "../interaction/tile-interaction.js?v=camera-2";
+import { createTileInfoPanel } from "../controls/tile-info-panel.js";
+import { createSandbox } from "../models/sandbox.js";
+import { attachInspectorControls } from "../controls/ui-controls.js";
 
 const canvas = document.getElementById("canvas");
 const { context, getSize, resize } = createCanvas(canvas);

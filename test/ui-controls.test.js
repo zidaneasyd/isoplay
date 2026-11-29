@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachInspectorControls } from "../src/js/ui-controls.js";
+import { attachInspectorControls } from "../src/modules/controls/ui-controls.js";
 
 function element(initial = {}) {
   const listeners = new Map();

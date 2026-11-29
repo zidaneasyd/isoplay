@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawGrid, drawTiles, getVisibleTileBounds, isTileInBounds } from "../src/js/renderer.js";
-import { tileH, tileW } from "../src/js/isometric.js";
-import { createCamera } from "../src/js/camera.js";
-import { createGridTiles } from "../src/js/grid-model.js";
+import { drawGrid, drawTiles, getVisibleTileBounds, isTileInBounds } from "../src/modules/rendering/renderer.js";
+import { tileH, tileW } from "../src/modules/core/isometric.js";
+import { createCamera } from "../src/modules/core/camera.js";
+import { createGridTiles } from "../src/modules/models/grid-model.js";
 
 function createContext() {
   const calls = { fills: 0, strokes: 0, strokePaths: [], currentPoints: [], currentLineCount: 0 };

@@ -5,7 +5,7 @@ import {
   screenToGrid,
   tileH,
   tileW,
-} from "./isometric.js";
+} from "../core/isometric.js";
 
 function tilesOnLine(start, end) {
   const tiles = [];

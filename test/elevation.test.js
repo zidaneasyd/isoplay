@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawTiles, getVisibleTileBounds, isTileInBounds } from "../src/js/renderer.js";
-import { getTileAtPoint } from "../src/js/tile-interaction.js";
-import { screenToGrid, tileH, tileW } from "../src/js/isometric.js";
-import { createCamera } from "../src/js/camera.js";
+import { drawTiles, getVisibleTileBounds, isTileInBounds } from "../src/modules/rendering/renderer.js";
+import { getTileAtPoint } from "../src/modules/interaction/tile-interaction.js";
+import { screenToGrid, tileH, tileW } from "../src/modules/core/isometric.js";
+import { createCamera } from "../src/modules/core/camera.js";
 
 const W = 1440;
 const H = 900;

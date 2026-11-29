@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getTileAtPoint } from "../src/js/tile-interaction.js";
-import { elevationStep as STEP, tileH, tileW } from "../src/js/isometric.js";
+import { getTileAtPoint } from "../src/modules/interaction/tile-interaction.js";
+import { elevationStep as STEP, tileH, tileW } from "../src/modules/core/isometric.js";
 
 const W = 1440;
 const H = 900;

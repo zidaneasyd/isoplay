@@ -9,9 +9,9 @@ import {
   drawTiles,
   countVisibleGridTiles,
   getVisibleTileBounds,
-} from "../src/js/renderer.js";
-import { createCamera } from "../src/js/camera.js";
-import { createGridTiles } from "../src/js/grid-model.js";
+} from "../src/modules/rendering/renderer.js";
+import { createCamera } from "../src/modules/core/camera.js";
+import { createGridTiles } from "../src/modules/models/grid-model.js";
 
 class FakePath {
   constructor() { this.commands = []; }

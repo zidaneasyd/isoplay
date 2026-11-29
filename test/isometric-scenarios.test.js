@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gridToScreen, screenToGrid } from "../src/js/isometric.js";
+import { gridToScreen, screenToGrid } from "../src/modules/core/isometric.js";
 
 test("grid and screen transforms round-trip negative, positive, and fractional coordinates", () => {
   const coordinates = [-31, -4.5, -1, 0, 2.25, 9, 31];
