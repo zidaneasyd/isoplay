@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSelectionModel } from "../src/js/selection-model.js";
+import { createSelectionModel } from "../src/modules/models/selection-model.js";
 
 const tile = (col, row) => ({ col, row, height: 0 });
 

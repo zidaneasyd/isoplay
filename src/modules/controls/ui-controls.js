@@ -41,12 +41,12 @@ export function attachInspectorControls({
   let currentSize = 9;
   function syncSize() {
     const requested = Number(sizeInput.value);
-    const clamped = Number.isFinite(requested) ? Math.min(99, Math.max(9, requested)) : 9;
-    currentSize = Math.min(99, 9 + 2 * Math.round((clamped - 9) / 2));
+    const clamped = Number.isFinite(requested) ? Math.min(301, Math.max(9, requested)) : 9;
+    currentSize = Math.min(301, 9 + 2 * Math.round((clamped - 9) / 2));
     sizeInput.value = String(currentSize);
     sizeLabel.textContent = `${currentSize}*`;
     decrementButton.disabled = currentSize <= 9;
-    incrementButton.disabled = currentSize >= 99;
+    incrementButton.disabled = currentSize >= 301;
   }
 
   function setSize(nextSize) {

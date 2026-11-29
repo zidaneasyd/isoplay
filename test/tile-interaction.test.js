@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCamera } from "../src/js/camera.js";
-import { attachTileInteraction, getTileAtPoint } from "../src/js/tile-interaction.js";
-import { createSelectionModel } from "../src/js/selection-model.js";
+import { createCamera } from "../src/modules/core/camera.js";
+import { attachTileInteraction, getTileAtPoint } from "../src/modules/interaction/tile-interaction.js";
+import { createSelectionModel } from "../src/modules/models/selection-model.js";
 
 function makeCanvas() {
   const listeners = new Map();

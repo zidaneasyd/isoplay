@@ -77,7 +77,7 @@ async function loadApp({ gridSize = 9 } = {}) {
   URL.revokeObjectURL = () => {};
 
   instance += 1;
-  await import(`../src/js/main.js?elevation-integration=${instance}`);
+  await import(`../src/modules/app/main.js?elevation-integration=${instance}`);
 
   let clock = 1000;
   const app = {

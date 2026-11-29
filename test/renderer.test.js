@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawGrid } from "../src/js/renderer.js";
+import { drawGrid } from "../src/modules/rendering/renderer.js";
 
 test("drawGrid draws only grid lines, axes, and the origin marker", () => {
   const calls = { fills: 0, strokes: 0 };

@@ -1,4 +1,4 @@
-import { elevationStep, gridToScreen, screenToGrid, tileW, tileH } from "./isometric.js";
+import { elevationStep, gridToScreen, screenToGrid, tileW, tileH } from "../core/isometric.js";
 
 const tileBatchSize = 64;
 const renderOverscan = 64;

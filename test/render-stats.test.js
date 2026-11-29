@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRenderStats } from "../src/js/render-stats.js";
+import { createRenderStats } from "../src/modules/rendering/render-stats.js";
 
 function setup(options = {}) {
   let time = 0;

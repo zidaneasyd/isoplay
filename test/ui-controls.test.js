@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachInspectorControls } from "../src/js/ui-controls.js";
+import { attachInspectorControls } from "../src/modules/controls/ui-controls.js";
 
 function element(initial = {}) {
   const listeners = new Map();
@@ -79,4 +79,21 @@ test("concept panel controls collapse, hide, and change odd grid sizes", () => {
 
   controls.dispose();
   assert.equal(panelToggle.listeners.get("click").length, 0);
+});
+
+test("size stepper reaches 301 and disables increment at the maximum", () => {
+  const sizeInput = element({ value: "299" });
+  const incrementButton = element();
+  const decrementButton = element();
+  attachInspectorControls({
+    panel: element(), panelToggle: element(), worldToggle: element(),
+    worldInspectors: element(), stepper: element(), decrementButton,
+    incrementButton, sizeInput, sizeLabel: { textContent: "299*" },
+  });
+
+  incrementButton.fire("click", { detail: 0 });
+  assert.equal(sizeInput.value, "301");
+  assert.equal(incrementButton.disabled, true);
+  incrementButton.fire("click", { detail: 0 });
+  assert.equal(sizeInput.value, "301");
 });

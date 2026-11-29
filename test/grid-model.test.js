@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGridTiles } from "../src/js/grid-model.js";
+import { createGridTiles } from "../src/modules/models/grid-model.js";
 
 test("createGridTiles centers odd grids and gives every tile a solid base", () => {
   const tiles = createGridTiles(3, "slate");

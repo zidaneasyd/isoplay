@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createElevationModel } from "../src/js/elevation-model.js";
-import { createGridTiles } from "../src/js/grid-model.js";
-import { MAX_ELEVATION } from "../src/js/isometric.js";
+import { createElevationModel } from "../src/modules/models/elevation-model.js";
+import { createGridTiles } from "../src/modules/models/grid-model.js";
+import { MAX_ELEVATION } from "../src/modules/core/isometric.js";
 
 function seeded(seed) {
   let s = seed >>> 0;

@@ -1,4 +1,4 @@
-import { MAX_ELEVATION } from "./isometric.js";
+import { MAX_ELEVATION } from "../core/isometric.js";
 
 export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   let size = gridSize;
