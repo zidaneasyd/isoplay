@@ -18,16 +18,16 @@
           <path d="M12 16V3m0 0L7 8m5-5 5 5M5 14v6h14v-6"/>
         </svg>
       </button>
-      <button class="topbar-button" type="button" aria-label="Putar" title="Putar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m8 5 12 7-12 7V5Z"/>
-        </svg>
-      </button>
-      <button id="reset-camera" class="camera-float-btn" type="button" aria-label="Reset kamera" title="Reset kamera">
+      <button id="reset-camera" class="camera-float-btn" type="button" aria-label="Reset kamera dan arah bidang" title="Reset kamera dan arah bidang">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M13.5 5.5A6 6 0 1 0 14 8"/><polyline points="13.5 2.5 13.5 5.5 10.5 5.5"/>
         </svg>
       </button>
+  </div>
+  <div class="history-actions" aria-label="Riwayat perubahan">
+    <button class="topbar-button" id="rotate-clockwise" type="button" aria-label="Putar searah jarum jam" title="Putar searah jarum jam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9"/></svg></button>
+    <button class="topbar-button" id="undo-action" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/></svg></button>
+    <button class="topbar-button" id="redo-action" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h2"/></svg></button>
   </div>
   <input id="import-json-file" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor">
   <canvas id="canvas" aria-label="Area kanvas"></canvas>
@@ -96,7 +96,7 @@
   <section class="hover-card empty-panel" aria-label="Panel kosong"></section>
   </div>
 
-  <footer class="help-footer">Scroll: zoom · Klik tengah + geser: pan · Shift + klik/geser: seleksi tile</footer>
+  <footer class="help-footer">Scroll: zoom · Shift + scroll atas/bawah: putar bidang kiri/kanan · Klik tengah + geser: pan · Shift + klik/geser: seleksi tile</footer>
 
   <script type="module" src="./src/js/main.js?v=render-4"></script>
 </body>

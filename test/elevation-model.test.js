@@ -149,3 +149,78 @@ test("model: menurunkan 9801 tile sekaligus tidak memindai ulang seluruh tile (a
   assert.ok(heightReads < 100_000,
     `${heightReads} pembacaan tinggi; implementasi kuadratik membaca ~96 juta`);
 });
+
+test("rotasi kiri mengubah matriks elevasi sesuai koordinat, rotasi empat kali kembali persis", () => {
+  const model = createElevationModel(3, MAX_ELEVATION);
+  const heights = Uint8Array.from([
+    0, 0, 0,
+    0, 0, 0,
+    1, 1, 1,
+  ]);
+  model.replaceHeights(3, heights);
+  const tiles = createGridTiles(3);
+  model.bindTiles(tiles);
+
+  assert.equal(model.rotate("left"), true);
+  assert.equal(model.getMaxHeight(), 1);
+  assert.deepEqual(
+    [-1, 0, 1].map((row) => [-1, 0, 1].map((col) => model.getHeightAt(col, row))),
+    [[1, 0, 0], [1, 0, 0], [1, 0, 0]],
+  );
+  const rotatedTiles = createGridTiles(3);
+  model.bindTiles(rotatedTiles);
+  assert.deepEqual(model.getElevatedTiles().map(({ col, row, height }) => [col, row, height]), [
+    [-1, -1, 1], [-1, 0, 1], [-1, 1, 1],
+  ]);
+
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(model.rotate("left"), true);
+    model.bindTiles(createGridTiles(3));
+  }
+  assert.deepEqual(Array.from({ length: 9 }, (_, i) => model.getHeightAt(i % 3 - 1, Math.floor(i / 3) - 1)), [...heights]);
+  assert.equal(model.getMaxHeight(), 1);
+});
+
+test("rotasi menolak arah tak dikenal tanpa mengubah data", () => {
+  const model = createElevationModel(3, MAX_ELEVATION);
+  model.setHeightAt(1, 0, 4);
+  assert.equal(model.rotate("up"), false);
+  assert.equal(model.getHeightAt(1, 0), 4);
+  assert.equal(model.getMaxHeight(), 4);
+});
+
+test("rotasi kiri/kanan berurutan mempertahankan tinggi dan batas maksimum pada berbagai ukuran", () => {
+  const rand = seeded(20261129);
+  for (const size of [3, 9, 99]) {
+    const model = createElevationModel(size, MAX_ELEVATION);
+    let expected = new Uint8Array(size * size);
+    for (let i = 0; i < expected.length; i += 1) {
+      if (rand() < 0.24) expected[i] = 1 + Math.floor(rand() * MAX_ELEVATION);
+    }
+    model.replaceHeights(size, expected);
+
+    for (let turn = 0; turn < 24; turn += 1) {
+      const direction = rand() < 0.5 ? "left" : "right";
+      const center = (size - 1) / 2;
+      const next = new Uint8Array(size * size);
+      for (let row = -center; row <= center; row += 1) {
+        for (let col = -center; col <= center; col += 1) {
+          const nextCol = direction === "left" ? -row : row;
+          const nextRow = direction === "left" ? col : -col;
+          next[(nextRow + center) * size + nextCol + center]
+            = expected[(row + center) * size + col + center];
+        }
+      }
+      expected = next;
+      assert.equal(model.rotate(direction), true);
+      const actual = new Uint8Array(size * size);
+      for (let row = -center; row <= center; row += 1) {
+        for (let col = -center; col <= center; col += 1) {
+          actual[(row + center) * size + col + center] = model.getHeightAt(col, row);
+        }
+      }
+      assert.deepEqual(actual, expected, `size ${size}, turn ${turn} (${direction})`);
+      assert.equal(model.getMaxHeight(), expected.reduce((max, height) => Math.max(max, height), 0));
+    }
+  }
+});

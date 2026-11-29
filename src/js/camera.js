@@ -49,6 +49,7 @@ export function attachCameraControls(canvas, {
   camera,
   getCanvasSize,
   onChange = () => {},
+  onRotate = () => {},
   getDefaultCursor = () => "",
 }) {
   let panPointer = null;
@@ -71,6 +72,10 @@ export function attachCameraControls(canvas, {
   const listeners = {
     wheel(event) {
       event.preventDefault();
+      if (event.shiftKey) {
+        if (event.deltaY !== 0) onRotate(event.deltaY < 0 ? "left" : "right");
+        return;
+      }
       const { width, height } = getCanvasSize();
       const factor = Math.exp(-event.deltaY * 0.001);
       camera.zoomAt(camera.getState().zoom * factor, canvasPoint(event), width, height);
@@ -88,7 +93,7 @@ export function attachCameraControls(canvas, {
       const point = canvasPoint(event);
       const dx = point.x - panPointer.x;
       const dy = point.y - panPointer.y;
-      panPointer = { id: panPointer.id, ...point };
+      panPointer = { ...panPointer, ...point };
       if (dx === 0 && dy === 0) return;
       camera.panBy(dx, dy);
       onChange();

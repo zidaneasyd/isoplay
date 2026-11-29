@@ -125,6 +125,24 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       tileRanks = new WeakMap();
       recountHeights();
     },
+    rotate(direction) {
+      if (direction !== "left" && direction !== "right") return false;
+      const center = (size - 1) / 2;
+      const rotated = new Uint8Array(size * size);
+      for (let row = -center; row <= center; row += 1) {
+        for (let col = -center; col <= center; col += 1) {
+          const nextCol = direction === "left" ? -row : row;
+          const nextRow = direction === "left" ? col : -col;
+          rotated[(nextRow + center) * size + nextCol + center] = heights[(row + center) * size + col + center];
+        }
+      }
+      heights = rotated;
+      tilesByIndex = new Array(size * size);
+      elevatedTiles = [];
+      tileRanks = new WeakMap();
+      recountHeights();
+      return true;
+    },
     bindTiles,
     getElevatedTiles() {
       return elevatedTiles;

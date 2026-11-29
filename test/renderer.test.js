@@ -19,3 +19,28 @@ test("drawGrid draws only grid lines, axes, and the origin marker", () => {
   assert.equal(calls.fills, 1);
   assert.equal(calls.strokes, 5);
 });
+
+test("drawGrid rotates X/Y axis labels through all four orientations", () => {
+  const labelsByRotation = [];
+  for (let axisRotation = 0; axisRotation < 4; axisRotation += 1) {
+    const labels = new Map();
+    const context = {
+      beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, arc() {},
+      fill() {}, stroke() {},
+      fillText(label, x, y) { labels.set(label, [x, y]); },
+    };
+    drawGrid(context, 1000, 800, 9, 9, { showGrid: false, axisRotation });
+    labelsByRotation.push(labels);
+  }
+
+  const [base, left, half, right] = labelsByRotation;
+  assert.ok(left.get("+X")[0] < 500, "+X points along the former +Y direction after a left turn");
+  assert.ok(left.get("+Y")[0] < 500, "+Y points along the former -X direction after a left turn");
+  assert.ok(half.get("+X")[0] < 500 && half.get("+Y")[0] > 500);
+  assert.ok(right.get("+X")[0] > 500, "+X points along the former -Y direction after a right turn");
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 2;
+  assert.ok(near(half.get("+X"), base.get("-X")));
+  assert.ok(near(half.get("+Y"), base.get("-Y")));
+  assert.ok(near(right.get("+X"), left.get("-X")));
+  assert.ok(near(right.get("+Y"), left.get("-Y")));
+});

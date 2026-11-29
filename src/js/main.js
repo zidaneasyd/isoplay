@@ -50,6 +50,8 @@ attachInspectorControls({
 });
 const selection = createSelectionModel();
 const elevationModel = createElevationModel(inspector.getGridSize(), MAX_ELEVATION);
+let planeOrientation = 0;
+let editorGridSize = inspector.getGridSize();
 const elevationValue = document.getElementById("elevation-value");
 
 function getTileHeightAt(col, row) {
@@ -70,6 +72,53 @@ const renderStats = createRenderStats({
 const camera = createCamera();
 const sandbox = createSandbox();
 let requestRender = () => {};
+const undoButton = document.getElementById("undo-action");
+const redoButton = document.getElementById("redo-action");
+const history = [];
+const redoHistory = [];
+let applyingHistory = false;
+function syncHistoryButtons() {
+  if (undoButton) undoButton.disabled = history.length === 0;
+  if (redoButton) redoButton.disabled = redoHistory.length === 0;
+}
+function recordCommand(command) {
+  if (applyingHistory) return;
+  history.push(command);
+  if (history.length > 500) history.shift();
+  redoHistory.length = 0;
+  syncHistoryButtons();
+}
+function resetEditorHistory() {
+  history.length = 0;
+  redoHistory.length = 0;
+  syncHistoryButtons();
+}
+function applyHistoryCommand(command, reverse) {
+  applyingHistory = true;
+  if (command.type === "elevation") {
+    const updates = command.changes.map((change) => ({ ...change, height: reverse ? change.before : change.after }));
+    for (const update of updates) elevationModel.setHeightAt(update.col, update.row, update.height);
+    selection.setHeightsAt(updates);
+    panel.showActive(selection.getTiles());
+    updateElevationReadout();
+  } else if (command.type === "resize") {
+    const size = reverse ? command.beforeSize : command.afterSize;
+    sizeInput.value = String(size);
+    sizeInput.dispatchEvent(new Event("input", { bubbles: true }));
+    if (reverse) {
+      for (const tile of command.removedTiles) elevationModel.setHeightAt(tile.col, tile.row, tile.height);
+    }
+  }
+  applyingHistory = false;
+  cachedGridSize = null;
+  interaction.refreshHover();
+  requestRender();
+}
+function undo() { const command = history.pop(); if (!command) return; applyHistoryCommand(command, true); redoHistory.push(command); syncHistoryButtons(); }
+function redo() { const command = redoHistory.pop(); if (!command) return; applyHistoryCommand(command, false); history.push(command); syncHistoryButtons(); }
+undoButton?.addEventListener("click", undo);
+redoButton?.addEventListener("click", redo);
+
 const interaction = attachTileInteraction(canvas, {
   getCanvasSize: getSize,
   getGridSize: inspector.getGridSize,
@@ -114,11 +163,15 @@ function changeSelectedElevation(delta) {
   if (!tiles.length) return;
   const updates = [];
   for (const tile of tiles) {
-    const height = Math.min(MAX_ELEVATION, Math.max(0, (tile.height ?? 0) + delta));
+    const before = elevationModel.getHeightAt(tile.col, tile.row);
+    const height = Math.min(MAX_ELEVATION, Math.max(0, before + delta));
+    if (height === before) continue;
     elevationModel.setHeightAt(tile.col, tile.row, height);
     updates.push({ col: tile.col, row: tile.row, height });
   }
+  if (!updates.length) return;
   selection.setHeightsAt(updates);
+  recordCommand({ type: "elevation", changes: updates.map(({ col, row, height }) => ({ col, row, before: height - delta, after: height })) });
   const active = selection.getTiles();
   panel.showActive(active);
   updateElevationReadout();
@@ -140,7 +193,14 @@ document.getElementById("save-json")?.addEventListener("click", () => {
       if (height > 0) tiles.push({ col, row, height });
     }
   }
-  const data = { format: "isoplay-world", version: 1, gridSize, elevationStepPx: elevationStep, tiles };
+  const data = {
+    format: "isoplay-world",
+    version: 1,
+    gridSize,
+    elevationStepPx: elevationStep,
+    axisOrientation: planeOrientation,
+    tiles,
+  };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -160,7 +220,9 @@ importJsonFile?.addEventListener("change", async () => {
     const data = JSON.parse(await file.text());
     if (data.format !== "isoplay-world" || data.version !== 1
       || !Number.isInteger(data.gridSize) || data.gridSize < 9 || data.gridSize > 99
-      || data.gridSize % 2 === 0 || !Array.isArray(data.tiles)) {
+      || data.gridSize % 2 === 0 || !Array.isArray(data.tiles)
+      || (data.axisOrientation !== undefined
+        && (!Number.isInteger(data.axisOrientation) || data.axisOrientation < 0 || data.axisOrientation > 3))) {
       throw new Error("Format JSON Isoplay tidak valid");
     }
     const center = (data.gridSize - 1) / 2;
@@ -174,11 +236,15 @@ importJsonFile?.addEventListener("change", async () => {
       nextElevations[(tile.row + center) * data.gridSize + tile.col + center] = tile.height;
     }
     elevationModel.replaceHeights(data.gridSize, nextElevations);
+    planeOrientation = data.axisOrientation ?? 0;
     sizeInput.value = String(data.gridSize);
+    applyingHistory = true;
     sizeInput.dispatchEvent(new Event("input", { bubbles: true }));
+    applyingHistory = false;
     selection.clear();
     panel.showActive(selection.getTiles());
     updateElevationReadout();
+    resetEditorHistory();
     cachedGridSize = null;
     interaction.refreshHover();
     requestRender();
@@ -195,6 +261,9 @@ canvas.style.cursor = inspector.getMultiSelect() ? "crosshair" : "";
 attachCameraControls(canvas, {
   camera,
   getCanvasSize: getSize,
+  onRotate(direction) {
+    rotatePlane(direction);
+  },
   onChange() {
     interaction.refreshHover();
     requestRender();
@@ -204,9 +273,23 @@ attachCameraControls(canvas, {
 
 resetCameraButton?.addEventListener("click", () => {
   camera.reset();
+  while (planeOrientation !== 0) rotatePlane("right", false);
+  panel.showActive(selection.getTiles());
   interaction.refreshHover();
   requestRender();
 });
+
+function rotatePlane(direction, render = true) {
+  if (!elevationModel.rotate(direction)) return;
+  selection.rotate(direction);
+  planeOrientation = (planeOrientation + (direction === "left" ? 1 : 3)) % 4;
+  panel.showActive(selection.getTiles());
+  cachedGridSize = null;
+  interaction.refreshHover();
+  if (render) requestRender();
+}
+
+document.getElementById("rotate-clockwise")?.addEventListener("click", () => rotatePlane("right"));
 
 let cachedGridSize = null;
 let gridTiles = [];
@@ -348,6 +431,7 @@ function renderFrame(dt) {
       showAxes: inspector.getShowAxes(),
       showGrid: false,
       strokeScale,
+      axisRotation: planeOrientation,
     });
   } else {
     renderedTiles = drawTiles(context, width, height, gridTiles, {
@@ -363,6 +447,7 @@ function renderFrame(dt) {
       showAxes: inspector.getShowAxes(),
       showGrid: false,
       strokeScale,
+      axisRotation: planeOrientation,
     });
   }
 
@@ -457,6 +542,46 @@ function updateExecutionMode() {
 
 sandboxModeInput?.addEventListener("change", updateExecutionMode);
 sizeInput.addEventListener("input", requestRender);
+sizeInput.addEventListener("input", () => {
+  const nextSize = inspector.getGridSize();
+  if (nextSize === editorGridSize) return;
+  const previousSize = editorGridSize;
+  const nextCenter = (nextSize - 1) / 2;
+  const previousCenter = (previousSize - 1) / 2;
+  const removedTiles = [];
+  if (nextSize < previousSize) {
+    for (let row = -previousCenter; row <= previousCenter; row++) {
+      for (let col = -previousCenter; col <= previousCenter; col++) {
+        if (Math.abs(col) <= nextCenter && Math.abs(row) <= nextCenter) continue;
+        const height = elevationModel.getHeightAt(col, row);
+        if (height > 0) removedTiles.push({ col, row, height });
+      }
+    }
+  }
+  elevationModel.resize(nextSize);
+  editorGridSize = nextSize;
+  if (!applyingHistory) recordCommand({ type: "resize", beforeSize: previousSize, afterSize: nextSize, removedTiles });
+});
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  const editing = target instanceof HTMLElement
+    && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+  if (editing) return;
+  if (event.ctrlKey || event.metaKey) {
+    if (event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redo(); else undo();
+    } else if (event.key.toLowerCase() === "y") {
+      event.preventDefault();
+      redo();
+    }
+    return;
+  }
+  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    event.preventDefault();
+    changeSelectedElevation(event.key === "ArrowUp" ? 1 : -1);
+  }
+});
 sizeInput.addEventListener("change", requestRender);
 axesInput?.addEventListener("change", requestRender);
 gridInput?.addEventListener("change", requestRender);

@@ -9,7 +9,7 @@ test("application startup wires resize, grid input, and render loop", async () =
   const listeners = new Map();
   const documentListeners = new Map();
   const frames = [];
-  const calls = { transforms: [], clears: [], fills: 0, strokes: 0, fillStyles: [], strokeStyles: [] };
+  const calls = { transforms: [], clears: [], fills: 0, strokes: 0, fillStyles: [], strokeStyles: [], axisLabels: [] };
   const context = {
     setTransform: (...args) => calls.transforms.push(args),
     clearRect: (...args) => calls.clears.push(args),
@@ -17,6 +17,7 @@ test("application startup wires resize, grid input, and render loop", async () =
     beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, arc() {},
     fill() { calls.fills += 1; calls.fillStyles.push(context.fillStyle); },
     stroke() { calls.strokes += 1; calls.strokeStyles.push(context.strokeStyle); },
+    fillText(label, x, y) { calls.axisLabels.push([label, x, y]); },
   };
   const canvasListeners = new Map();
   const canvas = {
@@ -56,6 +57,11 @@ test("application startup wires resize, grid input, and render loop", async () =
   const gridToggle = makeToggle(true);
   const multiSelectToggle = makeToggle(true);
   const sandboxModeToggle = makeToggle(false);
+  const resetListeners = new Map();
+  const resetButton = {
+    addEventListener(name, listener) { resetListeners.set(name, listener); },
+    fire(name) { resetListeners.get(name)?.({ preventDefault() {} }); },
+  };
   globalThis.document = {
     hidden: false,
     addEventListener(name, listener) { documentListeners.set(name, listener); },
@@ -68,6 +74,7 @@ test("application startup wires resize, grid input, and render loop", async () =
         "show-grid": gridToggle,
         "tile-selection": multiSelectToggle,
         "sandbox-mode": sandboxModeToggle,
+        "reset-camera": resetButton,
         "hover-coordinates": hoverOutput,
         "active-coordinates": activeOutput,
       })[id];
@@ -108,6 +115,21 @@ test("application startup wires resize, grid input, and render loop", async () =
     frames.shift()(1000);
     assert.deepEqual(calls.clears[0], [0, 0, 800, 600]);
     assert.equal(calls.fills, 2, "the cached board and origin marker each fill once");
+    const initialPositiveX = calls.axisLabels.find(([label]) => label === "+X");
+    assert.ok(initialPositiveX[1] > 400, "+X initially follows the positive column direction");
+
+    fireCanvas("wheel", {
+      clientX: 400, clientY: 300, deltaY: -100, shiftKey: true, preventDefault() {},
+    });
+    frames.shift()(1004);
+    const rotatedPositiveX = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
+    assert.ok(rotatedPositiveX[1] < 400,
+      `Shift + scroll up rotates the X axis left (label=${JSON.stringify(rotatedPositiveX)}, frames=${frames.length})`);
+
+    resetButton.fire("click");
+    frames.shift()(1006);
+    const resetPositiveX = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
+    assert.ok(resetPositiveX[1] > 400, "reset restores the default axis heading");
 
     fireCanvas("pointermove", { clientX: 400, clientY: 300 });
     frames.shift()(1008);
@@ -171,6 +193,23 @@ test("application startup wires resize, grid input, and render loop", async () =
     fireCanvas("pointerup", { clientX: 400, clientY: 300 });
     assert.equal(activeOutput.textContent, "0 tile aktif", "right click is ignored while tile selection is disabled");
 
+    axesToggle.checked = true;
+    axesToggle.dispatch("change");
+    frames.shift()(1038);
+
+    fireCanvas("wheel", {
+      clientX: 400, clientY: 300, deltaY: -100, shiftKey: true, preventDefault() {},
+    });
+    frames.shift()(1039);
+    const rotatedAgain = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
+    assert.ok(rotatedAgain[1] < 400,
+      "Shift + scroll rotation remains active after selection interactions");
+
+    resetButton.fire("click");
+    frames.shift()(1040);
+    const resetAfterInteractions = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
+    assert.ok(resetAfterInteractions[1] > 400, "reset also restores orientation after selection interactions");
+
     fireCanvas("pointerleave");
     assert.equal(hoverOutput.textContent, "—");
     assert.equal(activeOutput.textContent, "0 tile aktif");
@@ -186,8 +225,8 @@ test("application startup wires resize, grid input, and render loop", async () =
     const fillsBeforeResizeFrame = calls.fills;
     frames.shift()(1056);
     assert.deepEqual(calls.clears.at(-1), [0, 0, 1024, 768]);
-    assert.equal(calls.fills - fillsBeforeResizeFrame, 1,
-      "the board is filled once while tile selection is disabled");
+    assert.equal(calls.fills - fillsBeforeResizeFrame, 2,
+      "the board and origin marker are filled once while tile selection is disabled");
     assert.equal(frames.length, 0, "Dev mode returns to idle after each change-driven render");
 
     sandboxModeToggle.checked = true;

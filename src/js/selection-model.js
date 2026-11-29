@@ -101,6 +101,22 @@ export function createSelectionModel() {
       if (changed) revision += 1;
       return changed;
     },
+    rotate(direction) {
+      if (direction !== "left" && direction !== "right" || tiles.size === 0) return false;
+      const rotated = new Map();
+      heights.clear();
+      for (const tile of tiles.values()) {
+        const nextCol = direction === "left" ? -tile.row : tile.row;
+        const nextRow = direction === "left" ? tile.col : -tile.col;
+        const next = { ...tile, col: nextCol === 0 ? 0 : nextCol, row: nextRow === 0 ? 0 : nextRow };
+        rotated.set(tileKey(next), next);
+        adjustHeight(next, 1);
+      }
+      tiles.clear();
+      for (const [key, tile] of rotated) tiles.set(key, tile);
+      revision += 1;
+      return true;
+    },
     getTiles() {
       return [...tiles.values()];
     },
