@@ -27,6 +27,8 @@ async function loadApp({ gridSize = 9 } = {}) {
     return Object.assign({
       listeners,
       style: {},
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute() {},
       addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
       removeEventListener() {},
       dispatchEvent(event) { for (const fn of listeners.get(event.type) ?? []) fn(event); return true; },
@@ -45,7 +47,8 @@ async function loadApp({ gridSize = 9 } = {}) {
     "grid-size-value": {},
     "show-axes": element({ checked: true }),
     "show-grid": element({ checked: true }),
-    "tile-selection": element({ checked: true }),
+    "tile-tool": element(),
+    "object-tool": element(),
     "sandbox-mode": element({ checked: false }),
     "hover-coordinates": {},
     "active-coordinates": {},
@@ -70,6 +73,7 @@ async function loadApp({ gridSize = 9 } = {}) {
     innerWidth: W, innerHeight: H, devicePixelRatio: 1,
     addEventListener() {},
     alert: (message) => alerts.push(message),
+    prompt: () => "uji",
   };
   globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
@@ -96,8 +100,7 @@ async function loadApp({ gridSize = 9 } = {}) {
     },
     // Matikan seleksi tile: menghapus seleksi dan hover agar overlay tidak ikut terhitung.
     deselect() {
-      elements["tile-selection"].checked = false;
-      elements["tile-selection"].dispatchEvent({ type: "change" });
+      elements["object-tool"].fire("click");
     },
     point: (col, row) => ({ clientX: W / 2 + (col - row) * 32, clientY: H / 2 + (col + row) * 16 }),
     click(col, row, extra = {}) {
@@ -140,6 +143,7 @@ async function loadApp({ gridSize = 9 } = {}) {
       URL.createObjectURL = saved.createObjectURL; URL.revokeObjectURL = saved.revokeObjectURL;
     },
   };
+  elements["tile-tool"].fire("click");
   app.render();
   return app;
 }

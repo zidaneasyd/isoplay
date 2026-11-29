@@ -19,6 +19,25 @@ export function createObjectModel() {
     return `${col},${row}`;
   }
 
+  // Objek hasil restore/impor membawa id miliknya sendiri; penghitung harus melewatinya
+  // agar objek baru tidak memakai id yang sama dan menimpa objek yang sudah ada.
+  function reserveId(id) {
+    const match = /^object-(\d+)$/.exec(id);
+    if (!match) return;
+    const value = Number(match[1]);
+    if (Number.isSafeInteger(value)) nextId = Math.max(nextId, value + 1);
+  }
+
+  function allocateId() {
+    let id = `object-${nextId}`;
+    while (objects.has(id)) {
+      nextId += 1;
+      id = `object-${nextId}`;
+    }
+    nextId += 1;
+    return id;
+  }
+
   function hasAt(col, row) {
     return (occupancy.get(cellKey(col, row))?.size ?? 0) > 0;
   }
@@ -44,8 +63,7 @@ export function createObjectModel() {
   return {
     addCubeAt(col, row) {
       if (!Number.isInteger(col) || !Number.isInteger(row) || hasAt(col, row)) return null;
-      const object = { id: `object-${nextId}`, definitionId: cubeDefinition.id, col, row };
-      nextId += 1;
+      const object = { id: allocateId(), definitionId: cubeDefinition.id, col, row };
       objects.set(object.id, object);
       occupy(object);
       return object;
@@ -54,8 +72,10 @@ export function createObjectModel() {
       if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
         || object.definitionId !== cubeDefinition.id || objects.has(object.id)
         || hasAt(object.col, object.row)) return false;
-      objects.set(object.id, object);
-      occupy(object);
+      const stored = { ...object };
+      reserveId(stored.id);
+      objects.set(stored.id, stored);
+      occupy(stored);
       return true;
     },
     remove(id) {

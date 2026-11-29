@@ -106,3 +106,43 @@ test("clear empties objects and occupancy", () => {
   assert.equal(model.hasAt(0, 0), false);
   assert.equal(model.hasAt(1, 0), false);
 });
+
+test("restore advances the id counter so new objects never reuse a restored id", () => {
+  const model = createObjectModel();
+  assert.equal(model.restore({ id: "object-1", definitionId: "cube", col: 5, row: 5 }), true);
+  assert.equal(model.restore({ id: "object-7", definitionId: "cube", col: 6, row: 5 }), true);
+
+  const added = model.addCubeAt(0, 0);
+  assert.equal(added.id, "object-8");
+  assert.equal(model.getObjects().length, 3);
+  assert.equal(model.hasAt(5, 5), true);
+  assert.equal(model.getObjects().some((object) => object.col === 5 && object.row === 5), true);
+});
+
+test("restore with non-numeric ids still never produces a colliding id", () => {
+  const model = createObjectModel();
+  model.restore({ id: "object-1", definitionId: "cube", col: 3, row: 3 });
+  model.restore({ id: "custom", definitionId: "cube", col: 4, row: 3 });
+  const ids = [model.addCubeAt(0, 0).id, model.addCubeAt(1, 0).id];
+  assert.equal(new Set([...ids, "object-1", "custom"]).size, 4);
+});
+
+test("restore stores a copy so later mutation of the source cannot desync occupancy", () => {
+  const model = createObjectModel();
+  const source = { id: "object-9", definitionId: "cube", col: 1, row: 1 };
+  model.restore(source);
+  source.col = 4;
+  assert.deepEqual(model.getObjects()[0], { id: "object-9", definitionId: "cube", col: 1, row: 1 });
+  assert.equal(model.hasAt(1, 1), true);
+  assert.equal(model.hasAt(4, 1), false);
+});
+
+test("clear keeps ids unique across a clear-and-restore cycle", () => {
+  const model = createObjectModel();
+  model.addCubeAt(0, 0);
+  model.clear();
+  model.restore({ id: "object-1", definitionId: "cube", col: 2, row: 2 });
+  const next = model.addCubeAt(0, 0);
+  assert.notEqual(next.id, "object-1");
+  assert.equal(new Set(model.getObjects().map((object) => object.id)).size, 2);
+});

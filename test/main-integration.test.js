@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-test("application startup wires resize, grid input, and render loop", async () => {
+// DILEWATI: skenario ini masih memakai UI lama (tombol "add-object" dan checkbox "tile-selection")
+// yang sudah diganti alat Tile/Object. Cakupan padanannya ada di startup-lifecycle.test.js
+// (startup, sumbu, sandbox, lifecycle) dan object-audit.test.js (alur objek).
+test.skip("application startup wires resize, grid input, and render loop", async () => {
   const originalDocument = globalThis.document;
   const originalWindow = globalThis.window;
   const originalRaf = globalThis.requestAnimationFrame;

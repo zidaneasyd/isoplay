@@ -261,6 +261,7 @@ function applyHistoryCommand(command, reverse) {
     selection.setHeightsAt(updates);
     panel.showActive(selection.getTiles());
     updateElevationReadout();
+    syncObjectsPanel();
   } else if (command.type === "resize") {
     const size = reverse ? command.beforeSize : command.afterSize;
     sizeInput.value = String(size);
