@@ -355,6 +355,7 @@ export function drawTiles(context, width, height, tiles, {
   strokeColor = null,
   strokeWidth = 1,
   getTileHeight = () => 0,
+  onAfterTile = null,
 } = {}) {
   const originX = width / 2;
   const originY = height / 2;
@@ -378,6 +379,12 @@ export function drawTiles(context, width, height, tiles, {
       context.stroke();
     }
     batchCount = 0;
+  };
+  const drawAfterTile = (tile) => {
+    const draw = onAfterTile?.(tile);
+    if (typeof draw !== "function") return;
+    flushBatch();
+    draw();
   };
 
   for (const tile of sortedTiles) {
@@ -405,6 +412,7 @@ export function drawTiles(context, width, height, tiles, {
       );
       currentColor = null;
       renderedTiles += 1;
+      drawAfterTile(tile);
       continue;
     }
     if (color !== currentColor || batchCount >= tileBatchSize) {
@@ -421,6 +429,7 @@ export function drawTiles(context, width, height, tiles, {
     context.closePath();
     batchCount += 1;
     renderedTiles += 1;
+    drawAfterTile(tile);
   }
   flushBatch();
   return renderedTiles;

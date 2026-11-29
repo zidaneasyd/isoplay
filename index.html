@@ -28,6 +28,7 @@
     <button class="topbar-button" id="rotate-clockwise" type="button" aria-label="Putar searah jarum jam" title="Putar searah jarum jam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9"/></svg></button>
     <button class="topbar-button" id="undo-action" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/></svg></button>
     <button class="topbar-button" id="redo-action" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h2"/></svg></button>
+    <button class="topbar-button" id="add-object" type="button" aria-label="Tambah kubus di koordinat 0, 0" title="Tambah kubus (0, 0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
   <input id="import-json-file" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor">
   <canvas id="canvas" aria-label="Area kanvas"></canvas>
@@ -98,6 +99,6 @@
 
   <footer class="help-footer">Scroll: zoom · Shift + scroll atas/bawah: putar bidang kiri/kanan · Klik tengah + geser: pan · Shift + klik/geser: seleksi tile</footer>
 
-  <script type="module" src="./src/modules/app/main.js?v=render-4"></script>
+  <script type="module" src="./src/modules/app/main.js?v=objects-depth-1"></script>
 </body>
 </html>
