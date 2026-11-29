@@ -167,7 +167,6 @@ test("render: satu tile berelevasi di grid 99x99 memakai papan ber-cache, bukan 
       `zoom 0.25: ${zoomedOut.fills} fill / ${zoomedOut.strokes} stroke (jalur lama ~157)`);
   });
 });
-
 test("render: satu tile berelevasi + seluruh papan terseleksi tidak menggambar overlay satu per satu", async () => {
   await withApp({ gridSize: 99 }, (app) => {
     raiseOne(app, 0, 0);
@@ -488,6 +487,64 @@ test("scene: elevasi dua tile tetap benar ketika bidang diputar", async () => {
   });
 });
 
+test("Undo elevasi setelah rotasi menerapkan perubahan ke koordinat tile yang baru", async () => {
+  await withApp({}, async (app) => {
+    app.click(1, 0);
+    app.elements["elevation-inc"].fire("click");
+    app.elements["elevation-inc"].fire("click");
+    app.rotate("left");
+
+    app.elements["undo-action"].fire("click");
+    const oneLevelLeft = await app.exportJson();
+    assert.equal(oneLevelLeft.axisOrientation, 1);
+    assert.deepEqual(oneLevelLeft.tiles, [{ col: 0, row: 1, height: 1 }],
+      "undo satu kenaikan tidak boleh meninggalkan data pada koordinat sebelum rotasi");
+
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [], "undo kenaikan kedua mengembalikan elevasi ke nol");
+  });
+});
+
+test("Redo elevasi setelah rotasi satu kali memulihkan tile pada koordinat barunya", async () => {
+  await withApp({}, async (app) => {
+    app.click(1, 0);
+    app.elements["elevation-inc"].fire("click");
+    app.rotate("left");
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, []);
+    app.elements["redo-action"].fire("click");
+    const world = await app.exportJson();
+    assert.equal(world.axisOrientation, 1);
+    assert.deepEqual(world.tiles, [{ col: 0, row: 1, height: 1 }]);
+  });
+});
+
+test("riwayat elevasi tetap tepat setelah dua rotasi", async () => {
+  await withApp({}, async (app) => {
+    app.click(1, 0);
+    app.elements["elevation-inc"].fire("click");
+    app.rotate("left");
+    app.rotate("left");
+    app.elements["undo-action"].fire("click");
+    const world = await app.exportJson();
+    assert.equal(world.axisOrientation, 2);
+    assert.deepEqual(world.tiles, []);
+  });
+});
+
+test("Redo elevasi tetap tepat bila Undo dilakukan sebelum rotasi", async () => {
+  await withApp({}, async (app) => {
+    app.click(1, 0);
+    app.elements["elevation-inc"].fire("click");
+    app.elements["undo-action"].fire("click");
+    app.rotate("left");
+    app.elements["redo-action"].fire("click");
+    const world = await app.exportJson();
+    assert.equal(world.axisOrientation, 1);
+    assert.deepEqual(world.tiles, [{ col: 0, row: 1, height: 1 }]);
+  });
+});
+
 test("scene: seleksi multi-tile mengubah dan mengekspor semua tile terpilih", async () => {
   await withApp({}, async (app) => {
     app.click(0, 0);
@@ -537,5 +594,26 @@ test("scene: resize mempertahankan elevasi di dalam grid dan riwayat memulihkan 
     ]);
     app.elements["redo-action"].fire("click");
     assert.deepEqual((await app.exportJson()).tiles, [{ col: 3, row: 0, height: 2 }]);
+  });
+});
+
+test("resize lalu rotasi: Undo memulihkan tile terpotong pada koordinat baru dan Redo menghapusnya lagi", async () => {
+  await withApp({ gridSize: 15 }, async (app) => {
+    raiseOne(app, 7, 0, 2);
+    app.setGridSize(9);
+    app.rotate("left");
+    assert.deepEqual((await app.exportJson()).tiles, []);
+
+    app.elements["undo-action"].fire("click");
+    const restored = await app.exportJson();
+    assert.equal(restored.gridSize, 15);
+    assert.equal(restored.axisOrientation, 1);
+    assert.deepEqual(restored.tiles, [{ col: 0, row: 7, height: 2 }]);
+
+    app.elements["redo-action"].fire("click");
+    const removedAgain = await app.exportJson();
+    assert.equal(removedAgain.gridSize, 9);
+    assert.equal(removedAgain.axisOrientation, 1);
+    assert.deepEqual(removedAgain.tiles, []);
   });
 });
