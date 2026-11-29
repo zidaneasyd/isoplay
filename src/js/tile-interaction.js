@@ -138,6 +138,7 @@ export function attachTileInteraction(canvas, {
   let pointer = null;
   let hoveredTile = null;
   let dragMode = null;
+  let dragButtonMask = 0;
   let lastDragTile = null;
 
   function tileAtPointer() {
@@ -199,10 +200,10 @@ export function attachTileInteraction(canvas, {
       updateHover();
       if (dragMode && (!getMultiSelect() || !event.shiftKey)) {
         dragMode = null;
+        dragButtonMask = 0;
         lastDragTile = null;
       }
-      if (dragMode === "add" && (event.buttons & 1)) updateDragSelection("add");
-      if (dragMode === "remove" && (event.buttons & 2)) updateDragSelection("remove");
+      if (dragMode && (event.buttons & dragButtonMask)) updateDragSelection(dragMode);
     },
     pointerleave() {
       if (!dragMode) {
@@ -225,10 +226,11 @@ export function attachTileInteraction(canvas, {
       const mode = event.button === 0 ? "add" : event.button === 2 ? "remove" : null;
       if (!mode) return;
 
-      const dragModeForGesture = mode === "add" && selection.has(tile) ? "remove" : mode;
+      const dragModeForGesture = mode;
 
       event.preventDefault();
       dragMode = dragModeForGesture;
+      dragButtonMask = event.button === 0 ? 1 : 2;
       canvas.setPointerCapture?.(event.pointerId);
       updateSelection(dragModeForGesture);
       lastDragTile = tile;
@@ -237,10 +239,11 @@ export function attachTileInteraction(canvas, {
       pointer = canvasPoint(event);
       updateHover();
       dragMode = null;
+      dragButtonMask = 0;
       lastDragTile = null;
     },
-    pointercancel() { dragMode = null; lastDragTile = null; },
-    lostpointercapture() { dragMode = null; lastDragTile = null; },
+    pointercancel() { dragMode = null; dragButtonMask = 0; lastDragTile = null; },
+    lostpointercapture() { dragMode = null; dragButtonMask = 0; lastDragTile = null; },
     contextmenu(event) { event.preventDefault(); },
   };
 

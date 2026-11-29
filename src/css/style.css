@@ -441,12 +441,21 @@ canvas {
 .topbar-actions {
   position: fixed;
   top: 10px;
-  right: calc(10px + 220px + 6px);
+  left: 240px;
   z-index: 30;
   display: flex;
   align-items: center;
   gap: 6px;
   pointer-events: auto;
+}
+.history-actions {
+  position: fixed;
+  top: 10px;
+  right: calc(10px + 220px + 6px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .topbar-button, .camera-float-btn {
   position: static;
@@ -465,6 +474,7 @@ canvas {
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .topbar-button:hover, .camera-float-btn:hover { background: var(--color-control-hover); color: var(--color-orange); }
+.topbar-button:disabled { opacity: .35; cursor: not-allowed; }
 .topbar-button svg { display: block; width: 14px; height: 14px; }
 .camera-float-btn svg { width: 12px; height: 12px; }
 
@@ -517,7 +527,8 @@ canvas {
 
 @media (max-width: 560px) {
   .topbar { padding: 0 8px; }
-  .topbar-actions { right: 8px; }
+  .topbar-actions { left: 8px; }
+  .history-actions { right: 8px; }
   .right-panel-stack {
     top: auto;
     height: 45vh;

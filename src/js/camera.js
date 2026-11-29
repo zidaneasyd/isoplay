@@ -72,6 +72,10 @@ export function attachCameraControls(canvas, {
   const listeners = {
     wheel(event) {
       event.preventDefault();
+      if (event.shiftKey) {
+        if (event.deltaY !== 0) onRotate(event.deltaY < 0 ? "left" : "right");
+        return;
+      }
       const { width, height } = getCanvasSize();
       const factor = Math.exp(-event.deltaY * 0.001);
       camera.zoomAt(camera.getState().zoom * factor, canvasPoint(event), width, height);
@@ -80,7 +84,7 @@ export function attachCameraControls(canvas, {
     pointerdown(event) {
       if (event.button !== 1) return;
       event.preventDefault();
-      panPointer = { id: event.pointerId, ...canvasPoint(event), rotate: Boolean(event.shiftKey), distanceX: 0 };
+      panPointer = { id: event.pointerId, ...canvasPoint(event) };
       canvas.setPointerCapture?.(event.pointerId);
       setCursor("grabbing");
     },
@@ -89,17 +93,10 @@ export function attachCameraControls(canvas, {
       const point = canvasPoint(event);
       const dx = point.x - panPointer.x;
       const dy = point.y - panPointer.y;
-      panPointer = { ...panPointer, ...point, distanceX: panPointer.distanceX + dx };
+      panPointer = { ...panPointer, ...point };
       if (dx === 0 && dy === 0) return;
-      if (panPointer.rotate) {
-        if (Math.abs(panPointer.distanceX) >= 48) {
-          onRotate(panPointer.distanceX < 0 ? "left" : "right");
-          panPointer = { ...panPointer, distanceX: 0 };
-        }
-      } else {
-        camera.panBy(dx, dy);
-        onChange();
-      }
+      camera.panBy(dx, dy);
+      onChange();
     },
     pointerup: finishPan,
     pointercancel: finishPan,
