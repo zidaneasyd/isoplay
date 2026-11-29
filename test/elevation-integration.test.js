@@ -193,11 +193,12 @@ test("render: biaya gambar overlay berbanding dengan jumlah kolom berelevasi, bu
 
 test("elevasi: menekan + terus-menerus berhenti di batas atas, menekan - berhenti di nol", async () => {
   await withApp({}, (app) => {
+    assert.equal(app.readout.textContent, "", "tanpa tile terpilih, nilai elevasi kosong");
     app.click(0, 0);
     for (let i = 0; i < 100; i += 1) app.elements["elevation-inc"].fire("click");
-    assert.match(app.readout.textContent, /^32 /, `readout: ${app.readout.textContent}`);
+    assert.equal(app.readout.textContent, "32", `readout: ${app.readout.textContent}`);
     for (let i = 0; i < 200; i += 1) app.elements["elevation-dec"].fire("click");
-    assert.match(app.readout.textContent, /^0 /, `readout: ${app.readout.textContent}`);
+    assert.equal(app.readout.textContent, "0", `readout: ${app.readout.textContent}`);
   });
 });
 
@@ -430,11 +431,11 @@ test("seleksi dan hit-testing tetap mengikuti tile berelevasi setelah rotasi", a
     const initial = elevatedPoint(1, 0, 3);
     app.click(1, 0, { clientY: initial.clientY });
     app.rotate("left");
-    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)");
+    assert.equal(app.elements["active-coordinates"].textContent, "(0, 1)");
 
     const rotated = elevatedPoint(0, 1, 3);
     app.click(0, 1, { clientY: rotated.clientY });
-    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)",
+    assert.equal(app.elements["active-coordinates"].textContent, "(0, 1)",
       "hit-testing pada puncak tile yang berputar tetap memilih koordinat baru");
     assert.deepEqual((await app.exportJson()).tiles, [{ col: 0, row: 1, height: 3 }]);
   });

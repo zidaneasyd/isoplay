@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createObjectModel } from "../src/modules/models/object-model.js";
-import { drawCubeObject } from "../src/modules/rendering/object-renderer.js";
+import {
+  drawCubeObject,
+  drawCubeObjectSelection,
+  isPointOnCubeObject,
+} from "../src/modules/rendering/object-renderer.js";
 
 function createContext() {
   const calls = [];
@@ -62,4 +66,30 @@ test("missing object or definition produces no drawing calls", () => {
   assert.equal(drawCubeObject(context, 200, 160, null, {}), false);
   assert.equal(drawCubeObject(context, 200, 160, { col: 0, row: 0 }, null), false);
   assert.deepEqual(calls, []);
+});
+
+test("object hit testing covers the visible top and both side faces", () => {
+  const model = createObjectModel();
+  const object = model.addCubeAt(0, 0);
+  const definition = model.getDefinition(object.definitionId);
+
+  for (const point of [{ x: 100, y: 48 }, { x: 116, y: 72 }, { x: 84, y: 72 }]) {
+    assert.equal(isPointOnCubeObject(point, 200, 160, object, definition), true, `point ${JSON.stringify(point)}`);
+  }
+  assert.equal(isPointOnCubeObject({ x: 170, y: 100 }, 200, 160, object, definition), false);
+});
+
+test("selected object draws a thin outer outline and its label without filling faces", () => {
+  const model = createObjectModel();
+  const object = model.addCubeAt(0, 0);
+  const { context, calls } = createContext();
+  context.fillText = (text, x, y) => calls.push({ type: "text", text, x, y });
+
+  assert.equal(drawCubeObjectSelection(context, 200, 160, object, model.getDefinition(object.definitionId), {
+    name: "Object 01",
+    strokeWidth: 1,
+  }), true);
+  assert.deepEqual(calls.filter((call) => call.type === "stroke").map((call) => call.color), ["#60a5fa"]);
+  assert.equal(calls.some((call) => call.type === "fill"), false);
+  assert.equal(calls.find((call) => call.type === "text").text, "Object 01");
 });

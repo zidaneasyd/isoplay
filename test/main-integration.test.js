@@ -239,15 +239,15 @@ test("application startup wires resize, grid input, and render loop", async () =
     axesToggle.dispatch("change");
     const strokesBeforeAxesToggle = calls.strokes;
     frames.shift()(1025);
-    assert.equal(calls.strokes - strokesBeforeAxesToggle, 3,
-      "unique grid edges, the elevated tile top, and the active selection are each stroked once");
-    assert.ok(calls.strokeStyles.slice(strokesBeforeAxesToggle).includes("rgba(211, 198, 255, 0.5)"));
+    assert.equal(calls.strokes - strokesBeforeAxesToggle, 4,
+      "grid edges, the elevated top, origin marker, and selected object outline are stroked");
+    assert.ok(calls.strokeStyles.slice(strokesBeforeAxesToggle).includes("#60a5fa"));
 
     gridToggle.checked = false;
     gridToggle.dispatch("change");
     const strokesBeforePlain = calls.strokes;
     frames.shift()(1033);
-    assert.equal(calls.strokes - strokesBeforePlain, 1, "only the active selection outline remains on a plain plane");
+    assert.equal(calls.strokes - strokesBeforePlain, 2, "the origin marker and selected object outline remain on a plain plane");
 
     multiSelectToggle.dispatch("change");
     assert.equal(canvas.style.cursor, "crosshair");
@@ -269,7 +269,7 @@ test("application startup wires resize, grid input, and render loop", async () =
     fireCanvas("pointermove", { clientX: 432, clientY: 316, buttons: 2, shiftKey: true });
     fireCanvas("pointerup", { clientX: 432, clientY: 316 });
     frames.shift()(1045);
-    assert.equal(activeOutput.textContent, "1 tile aktif (-1, 0)", "right-drag removes only the tiles on its path");
+    assert.equal(activeOutput.textContent, "(-1, 0)", "right-drag removes only the tiles on its path");
 
     multiSelectToggle.checked = false;
     multiSelectToggle.dispatch("change");

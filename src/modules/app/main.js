@@ -23,7 +23,11 @@ import { createGridTiles } from "../models/grid-model.js";
 import { createElevationModel } from "../models/elevation-model.js";
 import { createObjectModel } from "../models/object-model.js";
 import { createSelectionModel } from "../models/selection-model.js";
-import { drawCubeObject } from "../rendering/object-renderer.js";
+import {
+  drawCubeObject,
+  drawCubeObjectSelection,
+  isPointOnCubeObject,
+} from "../rendering/object-renderer.js";
 import { attachTileInteraction } from "../interaction/tile-interaction.js?v=camera-2";
 import { createTileInfoPanel } from "../controls/tile-info-panel.js";
 import { createSandbox } from "../models/sandbox.js";
@@ -44,6 +48,7 @@ attachInspectorControls({
   panelToggle: document.getElementById("panel-toggle"),
   worldToggle: document.getElementById("world-toggle"),
   worldInspectors: document.getElementById("world-inspectors"),
+  inspectorItems: document.querySelectorAll?.(".inspector-item"),
   stepper: document.getElementById("size-stepper"),
   decrementButton: document.getElementById("size-dec"),
   incrementButton: document.getElementById("size-inc"),
@@ -53,6 +58,104 @@ attachInspectorControls({
 const selection = createSelectionModel();
 const elevationModel = createElevationModel(inspector.getGridSize(), MAX_ELEVATION);
 const objectModel = createObjectModel();
+const objectsList = document.getElementById("objectsList");
+const objectDetails = document.getElementById("object-details");
+const objectCount = document.getElementById("object-count");
+const cameraModeDropdown = document.getElementById("camera-mode");
+let activeObjectId = null;
+let cameraFollowMode = false;
+function getObjectDisplayName(object) {
+  const match = object?.id?.match(/(\d+)$/);
+  return match ? `Object ${match[1].padStart(2, "0")}` : "Object";
+}
+function syncObjectDetails(object) {
+  if (!objectDetails) return;
+  objectDetails.replaceChildren();
+  if (!object) return;
+  const definition = objectModel.getDefinition(object.definitionId);
+  const rows = [
+    ["Name", getObjectDisplayName(object)],
+    ["Type", definition?.id === "cube" ? "Cube" : definition?.id ?? "Unknown"],
+    ["Coordinates", `(${object.col}, ${object.row})`],
+    ["Support level", String(getTileHeightAt(object.col, object.row))],
+    ["Height", `${definition?.heightLevels ?? 0} levels`],
+  ];
+  for (const [label, value] of rows) {
+    const row = document.createElement("div");
+    row.className = "object-detail-row";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const detail = document.createElement("span");
+    detail.textContent = value;
+    row.append(name, detail);
+    objectDetails.append(row);
+  }
+}
+function syncObjectsPanel() {
+  if (!objectsList) return;
+  const objects = objectModel.getObjects();
+  if (objectCount) objectCount.textContent = `${objects.length} ${objects.length === 1 ? "object" : "objects"}`;
+  if (!objects.some((object) => object.id === activeObjectId)) activeObjectId = null;
+  objectsList.replaceChildren();
+  if (objects.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "objects-empty";
+    empty.textContent = "Belum ada objek";
+    objectsList.append(empty);
+    syncObjectDetails(null);
+    return;
+  }
+  objects.forEach((object) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `object-item${object.id === activeObjectId ? " is-active" : ""}`;
+    item.dataset.objectId = object.id;
+    item.textContent = getObjectDisplayName(object);
+    item.setAttribute("aria-pressed", String(object.id === activeObjectId));
+    objectsList.append(item);
+  });
+  const active = objects.find((object) => object.id === activeObjectId);
+  syncObjectDetails(active);
+}
+function setActiveObject(object) {
+  const nextId = object?.id ?? null;
+  const clearedTiles = Boolean(object && selection.size > 0);
+  if (clearedTiles) {
+    selection.clear();
+    panel.showActive([]);
+    updateElevationReadout();
+    syncAddObjectButton();
+  }
+  if (activeObjectId === nextId) {
+    if (clearedTiles) requestRender();
+    return;
+  }
+  activeObjectId = nextId;
+  syncObjectsPanel();
+  syncAddObjectButton();
+  requestRender();
+}
+objectsList?.addEventListener("click", (event) => {
+  const item = event.target.closest?.("[data-object-id]");
+  if (!item) return;
+  const object = objectModel.getObjects().find((candidate) => candidate.id === item.dataset.objectId);
+  if (!object) return;
+  setActiveObject(object);
+});
+document.querySelectorAll?.(".expand-btn")?.forEach((button) => button.addEventListener("click", () => {
+  const target = document.getElementById(button.dataset.target);
+  if (!target) return;
+  const expanded = target.classList.toggle("is-expanded");
+  button.setAttribute("aria-expanded", String(expanded));
+  button.setAttribute("aria-label", expanded ? button.dataset.collapseLabel : button.dataset.expandLabel);
+  if (target.id === "topBox") {
+    document.documentElement.style.setProperty(
+      "--active-right-box-width",
+      expanded ? "var(--right-box-expanded-width)" : "var(--right-box-collapsed-width)"
+    );
+  }
+}));
+syncObjectsPanel();
 let planeOrientation = 0;
 let editorGridSize = inspector.getGridSize();
 const elevationValue = document.getElementById("elevation-value");
@@ -72,7 +175,40 @@ const renderStats = createRenderStats({
   fps: document.getElementById("render-fps"),
   time: document.getElementById("render-time"),
 });
+
+function getObjectAtPoint(point, width, height) {
+  const candidates = objectModel.getObjects().sort((a, b) => comparePainterOrder(a, b)).reverse();
+  for (const object of candidates) {
+    const definition = objectModel.getDefinition(object.definitionId);
+    if (isPointOnCubeObject(point, width, height, object, definition, { getTileHeight: getTileHeightAt })) {
+      return object;
+    }
+  }
+  return null;
+}
+
 const camera = createCamera();
+cameraModeDropdown?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const trigger = cameraModeDropdown.querySelector(".dropdown-trigger");
+  const option = event.target.closest?.(".dropdown-option");
+  if (option) {
+    cameraFollowMode = option.dataset.value === "Follow object";
+    cameraModeDropdown.querySelectorAll(".dropdown-option").forEach((item) => item.classList.toggle("is-selected", item === option));
+    cameraModeDropdown.querySelector(".dropdown-label").textContent = option.dataset.value;
+    cameraModeDropdown.classList.remove("is-open");
+    trigger.setAttribute("aria-expanded", "false");
+    requestRender();
+    return;
+  }
+  const open = cameraModeDropdown.classList.toggle("is-open");
+  trigger.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", () => {
+  if (!cameraModeDropdown) return;
+  cameraModeDropdown.classList.remove("is-open");
+  cameraModeDropdown.querySelector(".dropdown-trigger")?.setAttribute("aria-expanded", "false");
+});
 const sandbox = createSandbox();
 let requestRender = () => {};
 const undoButton = document.getElementById("undo-action");
@@ -147,10 +283,12 @@ function applyHistoryCommand(command, reverse) {
       for (const tile of command.removedTiles) elevationModel.setHeightAt(tile.col, tile.row, tile.height);
       for (const object of command.removedObjects ?? []) objectModel.restore(object);
     }
+    syncObjectsPanel();
     syncAddObjectButton();
   } else if (command.type === "object-add") {
     if (reverse) objectModel.remove(command.object.id);
     else objectModel.restore(command.object);
+    syncObjectsPanel();
     syncAddObjectButton();
   }
   applyingHistory = false;
@@ -170,6 +308,8 @@ const interaction = attachTileInteraction(canvas, {
   getMultiSelect: inspector.getMultiSelect,
   getTileHeight: getTileHeightAt,
   getMaxElevation: elevationModel.getMaxHeight,
+  getObjectAtPoint,
+  onObjectSelect: setActiveObject,
   selection,
   onHover(tile) {
     panel.showHover(tile);
@@ -177,6 +317,8 @@ const interaction = attachTileInteraction(canvas, {
   },
   onSelectionChange(tiles) {
     panel.showActive(tiles);
+    activeObjectId = null;
+    syncObjectsPanel();
     syncAddObjectButton();
     updateElevationReadout();
     requestRender();
@@ -197,11 +339,15 @@ function updateSelectionMode() {
 
 function updateElevationReadout() {
   const tiles = selection.getTiles();
+  if (tiles.length === 0) {
+    if (elevationValue) elevationValue.textContent = "";
+    return;
+  }
   const levels = tiles.map((tile) => tile.height ?? 0);
   const level = levels.length && levels.every((value) => value === levels[0]) ? levels[0] : null;
   if (elevationValue) elevationValue.textContent = level === null
     ? "Campuran"
-    : `${level} (${level * elevationStep}px)`;
+    : String(level);
 }
 
 function changeSelectedElevation(delta) {
@@ -234,6 +380,8 @@ document.getElementById("add-object")?.addEventListener("click", () => {
   if (!activeTile) return;
   const object = objectModel.addCubeAt(activeTile.col, activeTile.row);
   if (!object) return;
+  activeObjectId = object.id;
+  syncObjectsPanel();
   recordCommand({ type: "object-add", object });
   syncAddObjectButton();
   requestRender();
@@ -293,6 +441,8 @@ importJsonFile?.addEventListener("change", async () => {
     }
     elevationModel.replaceHeights(data.gridSize, nextElevations);
     objectModel.clear();
+    activeObjectId = null;
+    syncObjectsPanel();
     syncAddObjectButton();
     planeOrientation = data.axisOrientation ?? 0;
     sizeInput.value = String(data.gridSize);
@@ -343,6 +493,7 @@ function rotatePlane(direction, render = true) {
   if (!elevationModel.rotate(direction)) return;
   selection.rotate(direction);
   objectModel.rotate(direction);
+  syncObjectsPanel();
   rotateHistoryCoordinates(direction);
   planeOrientation = (planeOrientation + (direction === "left" ? 1 : 3)) % 4;
   panel.showActive(selection.getTiles());
@@ -353,7 +504,6 @@ function rotatePlane(direction, render = true) {
 }
 
 document.getElementById("rotate-clockwise")?.addEventListener("click", () => rotatePlane("right"));
-
 let cachedGridSize = null;
 let gridTiles = [];
 let boardGeometry = null;
@@ -470,8 +620,25 @@ function drawRaisedScene(
   return rendered;
 }
 
+function updateCameraFollow() {
+  if (!cameraFollowMode) return;
+  const object = objectModel.getObjects().find((candidate) => candidate.id === activeObjectId);
+  if (!object) return;
+  const position = gridToScreen(object.col, object.row);
+  const zoom = camera.getState().zoom;
+  const nextX = -position.x * zoom;
+  const nextY = -(position.y - getTileHeightAt(object.col, object.row) * elevationStep) * zoom;
+  const state = camera.getState();
+  const dx = nextX - state.offsetX;
+  const dy = nextY - state.offsetY;
+  if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) return;
+  camera.panBy(dx, dy);
+  interaction.refreshHover();
+}
+
 function renderFrame(dt) {
   if (sandbox.isActive()) sandbox.update(dt);
+  updateCameraFollow();
   const renderStartedAt = performance.now();
   const { width, height } = getSize();
   const gridSize = inspector.getGridSize();
@@ -611,6 +778,20 @@ function renderFrame(dt) {
     }
   }
 
+  const activeObject = objects.find((object) => object.id === activeObjectId);
+  const activeDefinition = activeObject && objectModel.getDefinition(activeObject.definitionId);
+  if (activeObject && activeDefinition
+    && isTileInBounds({
+      ...activeObject,
+      height: getTileHeightAt(activeObject.col, activeObject.row) + activeDefinition.heightLevels,
+    }, visibleBounds)) {
+    drawCubeObjectSelection(context, width, height, activeObject, activeDefinition, {
+      getTileHeight: getTileHeightAt,
+      strokeWidth: strokeScale,
+      name: getObjectDisplayName(activeObject),
+    });
+  }
+
   context.restore();
 
   renderStats.record({
@@ -644,6 +825,7 @@ sizeInput.addEventListener("input", () => {
   const previousCenter = (previousSize - 1) / 2;
   const removedTiles = [];
   const removedObjects = objectModel.retainWithinGrid(nextSize);
+  syncObjectsPanel();
   if (nextSize < previousSize) {
     for (let row = -previousCenter; row <= previousCenter; row++) {
       for (let col = -previousCenter; col <= previousCenter; col++) {

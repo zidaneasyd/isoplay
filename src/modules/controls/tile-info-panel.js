@@ -12,7 +12,7 @@ export function createTileInfoPanel(hoverOutput, activeOutput) {
     let value;
     if (tiles.length === 1) {
       const [tile] = tiles;
-      value = `1 tile aktif (${tile.col}, ${tile.row})`;
+      value = `(${tile.col}, ${tile.row})`;
     } else {
       value = `${tiles.length} tile aktif`;
     }

@@ -98,6 +98,30 @@ test("disabling tile selection blocks hover and every selection gesture", () => 
   assert.equal(selection.size, 0);
 });
 
+test("objects can be selected by canvas click when tile selection is off", () => {
+  const canvas = makeCanvas();
+  const selection = createSelectionModel();
+  const object = { id: "object-1" };
+  const objectSelections = [];
+  const interaction = attachTileInteraction(canvas, {
+    getCanvasSize: () => ({ width: 800, height: 600 }),
+    getGridSize: () => 9,
+    getMultiSelect: () => false,
+    getObjectAtPoint: (point) => point.x === 400 && point.y === 300 ? object : null,
+    onObjectSelect: (selected) => objectSelections.push(selected),
+    selection,
+  });
+  const fire = (name, input) => canvas.listeners.get(name)(input);
+
+  fire("pointerdown", event(410, 320, { button: 0 }));
+  assert.deepEqual(objectSelections, [object]);
+  assert.deepEqual(selection.getTiles(), []);
+  fire("pointerdown", event(442, 336, { button: 0 }));
+  assert.deepEqual(objectSelections, [object, null]);
+  assert.deepEqual(selection.getTiles(), []);
+  interaction.dispose();
+});
+
 test("plain click replaces selection and Shift-click adds another tile", () => {
   const canvas = makeCanvas();
   const selection = createSelectionModel();

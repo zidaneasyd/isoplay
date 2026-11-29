@@ -131,6 +131,8 @@ export function attachTileInteraction(canvas, {
   getMultiSelect = () => true,
   getTileHeight = () => 0,
   getMaxElevation = () => MAX_ELEVATION,
+  getObjectAtPoint = () => null,
+  onObjectSelect = () => {},
   selection,
   onHover = () => {},
   onSelectionChange = () => {},
@@ -152,6 +154,12 @@ export function attachTileInteraction(canvas, {
       getTileHeight,
       getMaxElevation()
     );
+  }
+
+  function objectAtPointer() {
+    if (!pointer) return null;
+    const { width, height } = getCanvasSize();
+    return getObjectAtPoint(camera.screenToWorld(pointer, width, height), width, height);
   }
 
   function updateHover() {
@@ -214,6 +222,11 @@ export function attachTileInteraction(canvas, {
     pointerdown(event) {
       pointer = canvasPoint(event);
       updateHover();
+      if (event.button === 0 && !event.shiftKey) {
+        const object = objectAtPointer();
+        onObjectSelect(object);
+        if (object) return;
+      }
       if (!getMultiSelect()) return;
 
       const tile = tileAtPointer();
