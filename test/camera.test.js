@@ -86,7 +86,7 @@ test("camera controls zoom with the wheel and pan with middle-button drag", () =
   assert.equal(canvas.listeners.size, 0);
 });
 
-test("Shift + middle drag rotates in the horizontal drag direction without panning", () => {
+test("Shift + wheel rotates the plane and Shift + middle drag pans normally", () => {
   const canvas = makeCanvas();
   const camera = createCamera();
   const rotations = [];
@@ -96,16 +96,20 @@ test("Shift + middle drag rotates in the horizontal drag direction without panni
     onRotate: (direction) => rotations.push(direction),
   });
   const fire = (name, event) => canvas.listeners.get(name).listener(event);
+  const zoom = camera.getState().zoom;
+  const wheelUp = { deltaY: -100, shiftKey: true, clientX: 410, clientY: 320, preventDefault() {} };
+  fire("wheel", wheelUp);
+  assert.deepEqual(rotations, ["left"]);
+  assert.equal(camera.getState().zoom, zoom, "Shift + wheel does not zoom");
+  fire("wheel", { ...wheelUp, deltaY: 100 });
+  assert.deepEqual(rotations, ["left", "right"]);
+
   fire("pointerdown", {
     button: 1, pointerId: 9, shiftKey: true, clientX: 410, clientY: 320, preventDefault() {},
   });
-  fire("pointermove", { pointerId: 9, clientX: 380, clientY: 320 });
-  assert.deepEqual(rotations, [], "small movement accumulates without rotating prematurely");
-  fire("pointermove", { pointerId: 9, clientX: 350, clientY: 320 });
-  assert.deepEqual(rotations, ["left"]);
-  assert.equal(camera.getState().offsetX, 0, "rotation gesture does not pan camera");
-  fire("pointermove", { pointerId: 9, clientX: 410, clientY: 320 });
-  assert.deepEqual(rotations, ["left", "right"]);
+  fire("pointermove", { pointerId: 9, clientX: 380, clientY: 350 });
+  assert.deepEqual(camera.getState(), { offsetX: -30, offsetY: 30, zoom: 1 },
+    "Shift + middle drag remains a pan gesture");
   fire("pointerup", { pointerId: 9 });
   controls.dispose();
 });

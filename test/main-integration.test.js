@@ -118,15 +118,13 @@ test("application startup wires resize, grid input, and render loop", async () =
     const initialPositiveX = calls.axisLabels.find(([label]) => label === "+X");
     assert.ok(initialPositiveX[1] > 400, "+X initially follows the positive column direction");
 
-    fireCanvas("pointerdown", {
-      clientX: 400, clientY: 300, button: 1, shiftKey: true, pointerId: 77, preventDefault() {},
+    fireCanvas("wheel", {
+      clientX: 400, clientY: 300, deltaY: -100, shiftKey: true, preventDefault() {},
     });
-    fireCanvas("pointermove", { clientX: 340, clientY: 300, buttons: 4, shiftKey: true, pointerId: 77 });
-    fireCanvas("pointerup", { clientX: 340, clientY: 300, pointerId: 77 });
     frames.shift()(1004);
     const rotatedPositiveX = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
     assert.ok(rotatedPositiveX[1] < 400,
-      `Shift + pan left rotates the X axis with the plane (label=${JSON.stringify(rotatedPositiveX)}, frames=${frames.length})`);
+      `Shift + scroll up rotates the X axis left (label=${JSON.stringify(rotatedPositiveX)}, frames=${frames.length})`);
 
     resetButton.fire("click");
     frames.shift()(1006);
@@ -199,16 +197,13 @@ test("application startup wires resize, grid input, and render loop", async () =
     axesToggle.dispatch("change");
     frames.shift()(1038);
 
-    fireCanvas("pointerdown", {
-      clientX: 400, clientY: 300, button: 1, shiftKey: true, pointerId: 78, preventDefault() {},
+    fireCanvas("wheel", {
+      clientX: 400, clientY: 300, deltaY: -100, shiftKey: true, preventDefault() {},
     });
-    assert.equal(canvas.style.cursor, "grabbing");
-    fireCanvas("pointermove", { clientX: 340, clientY: 300, buttons: 4, shiftKey: true, pointerId: 78 });
-    fireCanvas("pointerup", { clientX: 340, clientY: 300, pointerId: 78 });
     frames.shift()(1039);
     const rotatedAgain = calls.axisLabels.filter(([label]) => label === "+X").at(-1);
     assert.ok(rotatedAgain[1] < 400,
-      "rotation gesture remains active after selection interactions");
+      "Shift + scroll rotation remains active after selection interactions");
 
     resetButton.fire("click");
     frames.shift()(1040);

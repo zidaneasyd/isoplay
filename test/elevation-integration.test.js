@@ -52,6 +52,9 @@ async function loadApp({ gridSize = 9 } = {}) {
     "elevation-inc": element(),
     "elevation-dec": element(),
     "elevation-value": readout,
+    "undo-action": element({ disabled: true }),
+    "redo-action": element({ disabled: true }),
+    "reset-camera": element(),
     "save-json": element(),
     "import-json": element(),
     "import-json-file": element({ files: [], value: "" }),
@@ -111,6 +114,13 @@ async function loadApp({ gridSize = 9 } = {}) {
       canvas.fire("pointerup", { ...app.point(k, k) });
     },
     zoomOut() { canvas.fire("wheel", { deltaY: 1400, clientX: W / 2, clientY: H / 2 }); },
+    rotate(direction = "left") {
+      canvas.fire("wheel", {
+        deltaY: direction === "left" ? -100 : 100,
+        shiftKey: true, clientX: W / 2, clientY: H / 2,
+      });
+    },
+    resetCamera() { elements["reset-camera"].fire("click"); },
     setGridSize(size) {
       slider.value = String(size);
       slider.dispatchEvent({ type: "input" });
@@ -304,5 +314,228 @@ test("resize: elevasi di dalam grid yang tersisa bertahan setelah mengecil lalu 
     app.frame();
     const out = await app.exportJson();
     assert.deepEqual(out.tiles, [{ col: 1, row: 1, height: 4 }]);
+  });
+});
+
+test("Undo/Redo elevasi satu tile mengembalikan dan menerapkan ulang tinggi", async () => {
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    app.elements["elevation-inc"].fire("click");
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [], "undo mengembalikan elevasi ke 0");
+    app.elements["redo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 0, row: 0, height: 1 }]);
+  });
+});
+
+test("Undo/Redo elevasi multi-tile menerapkan satu perintah ke semua tile", async () => {
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    app.click(1, 0, { shiftKey: true });
+    app.elements["elevation-inc"].fire("click");
+    const raised = [{ col: 0, row: 0, height: 1 }, { col: 1, row: 0, height: 1 }];
+    assert.deepEqual((await app.exportJson()).tiles, raised);
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, []);
+    app.elements["redo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, raised);
+  });
+});
+
+test("Undo/Redo resize memulihkan ukuran dan elevasi tile yang terpotong", async () => {
+  await withApp({ gridSize: 15 }, async (app) => {
+    raiseOne(app, 7, 0, 4);
+    app.setGridSize(9);
+    assert.equal((await app.exportJson()).gridSize, 9);
+    assert.deepEqual((await app.exportJson()).tiles, []);
+    app.elements["undo-action"].fire("click");
+    const restored = await app.exportJson();
+    assert.equal(restored.gridSize, 15);
+    assert.deepEqual(restored.tiles, [{ col: 7, row: 0, height: 4 }]);
+    app.elements["redo-action"].fire("click");
+    const redone = await app.exportJson();
+    assert.equal(redone.gridSize, 9);
+    assert.deepEqual(redone.tiles, []);
+  });
+});
+
+test("Undo/Redo berulang berurutan dan perubahan baru menghapus cabang redo", async () => {
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    for (let i = 0; i < 3; i += 1) app.elements["elevation-inc"].fire("click");
+    for (let i = 0; i < 3; i += 1) app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, []);
+    for (let i = 0; i < 3; i += 1) app.elements["redo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 0, row: 0, height: 3 }]);
+
+    app.elements["undo-action"].fire("click");
+    app.click(1, 0);
+    app.elements["elevation-inc"].fire("click");
+    assert.equal(app.elements["redo-action"].disabled, true, "aksi baru membuang riwayat redo");
+    app.elements["redo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [
+      { col: 0, row: 0, height: 2 }, { col: 1, row: 0, height: 1 },
+    ]);
+  });
+});
+
+test("impor JSON mengatur ulang Undo/Redo dan menjadikan dokumen impor sebagai awal riwayat", async () => {
+  await withApp({}, async (app) => {
+    raiseOne(app, 0, 0, 2);
+    assert.equal(app.elements["undo-action"].disabled, false);
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [{ col: 2, row: -1, height: 4 }],
+    });
+    assert.equal(app.elements["undo-action"].disabled, true);
+    assert.equal(app.elements["redo-action"].disabled, true);
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 2, row: -1, height: 4 }]);
+
+    raiseOne(app, 1, 1);
+    app.elements["undo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 2, row: -1, height: 4 }]);
+  });
+});
+
+test("rotasi 90, 180, 270, dan 360 derajat mempertahankan pemetaan koordinat tile", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [{ col: 1, row: 0, height: 3 }],
+    });
+    const expected = [
+      { axisOrientation: 1, tile: { col: 0, row: 1, height: 3 } },
+      { axisOrientation: 2, tile: { col: -1, row: 0, height: 3 } },
+      { axisOrientation: 3, tile: { col: 0, row: -1, height: 3 } },
+      { axisOrientation: 0, tile: { col: 1, row: 0, height: 3 } },
+    ];
+    for (const step of expected) {
+      app.rotate("left");
+      const world = await app.exportJson();
+      assert.equal(world.axisOrientation, step.axisOrientation);
+      assert.deepEqual(world.tiles, [step.tile]);
+    }
+  });
+});
+
+test("seleksi dan hit-testing tetap mengikuti tile berelevasi setelah rotasi", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [{ col: 1, row: 0, height: 3 }],
+    });
+    const elevatedPoint = (col, row, height) => ({
+      ...app.point(col, row), clientY: app.point(col, row).clientY - height * 8,
+    });
+    const initial = elevatedPoint(1, 0, 3);
+    app.click(1, 0, { clientY: initial.clientY });
+    app.rotate("left");
+    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)");
+
+    const rotated = elevatedPoint(0, 1, 3);
+    app.click(0, 1, { clientY: rotated.clientY });
+    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)",
+      "hit-testing pada puncak tile yang berputar tetap memilih koordinat baru");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 0, row: 1, height: 3 }]);
+  });
+});
+
+test("reset orientasi kamera mengembalikan arah dan koordinat tile ke posisi awal", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [{ col: 1, row: 0, height: 3 }],
+    });
+    app.rotate("left");
+    app.rotate("left");
+    app.rotate("left");
+    assert.equal((await app.exportJson()).axisOrientation, 3);
+    app.resetCamera();
+    const world = await app.exportJson();
+    assert.equal(world.axisOrientation, 0);
+    assert.deepEqual(world.tiles, [{ col: 1, row: 0, height: 3 }]);
+  });
+});
+
+test("scene: elevasi dua tile tetap benar ketika bidang diputar", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [
+        { col: 2, row: -2, height: 2 },
+        { col: -2, row: -1, height: 1 },
+      ],
+    });
+    app.rotate("left");
+    assert.deepEqual((await app.exportJson()).tiles, [
+      { col: 1, row: -2, height: 1 },
+      { col: 2, row: 2, height: 2 },
+    ]);
+    app.click(2, 2, { clientY: app.point(2, 2).clientY - 2 * 8 });
+    app.elements["elevation-inc"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [
+      { col: 1, row: -2, height: 1 },
+      { col: 2, row: 2, height: 3 },
+    ]);
+    app.elements["undo-action"].fire("click");
+    const undone = await app.exportJson();
+    assert.equal(undone.axisOrientation, 1, "undo elevasi tidak membatalkan rotasi tampilan");
+    assert.deepEqual(undone.tiles, [
+      { col: 1, row: -2, height: 1 },
+      { col: 2, row: 2, height: 2 },
+    ]);
+  });
+});
+
+test("scene: seleksi multi-tile mengubah dan mengekspor semua tile terpilih", async () => {
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    app.click(2, 0, { shiftKey: true });
+    assert.equal(app.elements["active-coordinates"].textContent, "2 tile aktif");
+    app.elements["elevation-inc"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [
+      { col: 0, row: 0, height: 1 },
+      { col: 2, row: 0, height: 1 },
+    ]);
+  });
+});
+
+test("scene: ekspor-impor mempertahankan orientasi dan koordinat yang sudah diputar", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9,
+      tiles: [{ col: 2, row: -1, height: 5 }],
+    });
+    app.rotate("left");
+    app.rotate("left");
+    const exported = await app.exportJson();
+    assert.equal(exported.axisOrientation, 2);
+    assert.deepEqual(exported.tiles, [{ col: -2, row: 1, height: 5 }]);
+
+    app.resetCamera();
+    await app.importJson(exported);
+    const roundTrip = await app.exportJson();
+    assert.equal(roundTrip.axisOrientation, 2);
+    assert.deepEqual(roundTrip.tiles, exported.tiles);
+  });
+});
+
+test("scene: resize mempertahankan elevasi di dalam grid dan riwayat memulihkan tile di luar", async () => {
+  await withApp({ gridSize: 15 }, async (app) => {
+    raiseOne(app, 3, 0, 2);
+    raiseOne(app, 7, 0, 4);
+    app.setGridSize(9);
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 3, row: 0, height: 2 }]);
+
+    app.elements["undo-action"].fire("click");
+    const restored = await app.exportJson();
+    assert.equal(restored.gridSize, 15);
+    assert.deepEqual(restored.tiles, [
+      { col: 3, row: 0, height: 2 },
+      { col: 7, row: 0, height: 4 },
+    ]);
+    app.elements["redo-action"].fire("click");
+    assert.deepEqual((await app.exportJson()).tiles, [{ col: 3, row: 0, height: 2 }]);
   });
 });
