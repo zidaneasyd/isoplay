@@ -114,9 +114,16 @@ function updateCameraFollow(object = getActiveObject()) {
 }
 
 function getJumpLift(object) {
-  if (!activeJump || activeJump.objectId !== object.id) return 0;
   const groundSupport = plane.elevations.find((tile) => tile.col === object.col && tile.row === object.row)?.height ?? 0;
+  if (!activeJump || activeJump.objectId !== object.id) return 0;
   return Math.max(0, activeJump.airborneSupport - groundSupport);
+}
+
+function getObjectTileHeight(object, col, row) {
+  if (activeJump?.objectId === object.id && col === object.col && row === object.row) {
+    return activeJump.airborneSupport;
+  }
+  return plane.elevations.find((tile) => tile.col === col && tile.row === row)?.height ?? 0;
 }
 
 function startJump() {
@@ -233,8 +240,7 @@ function render() {
         getTileHeight,
       });
     } else {
-      const objectTileHeight = (col, row) => getTileHeight(col, row)
-        + (col === event.item.col && row === event.item.row ? getJumpLift(event.item) : 0);
+      const objectTileHeight = (col, row) => getObjectTileHeight(event.item, col, row);
       drawCubeObject(context, width, height, event.item, event.definition, {
         getTileHeight: objectTileHeight,
         strokeWidth: strokeScale,
@@ -270,7 +276,6 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-
   const movement = {
     w: [-1, 0], ArrowUp: [-1, 0],
     a: [0, 1], ArrowLeft: [0, 1],

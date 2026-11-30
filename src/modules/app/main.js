@@ -102,7 +102,7 @@ function syncObjectsPanel() {
   if (!objectsList) return;
   const objects = objectModel.getObjects();
   if (objectCount) objectCount.textContent = `${objects.length} ${objects.length === 1 ? "object" : "objects"}`;
-  if (!objects.some((object) => object.id === activeObjectId)) {
+  if (activeObjectId && !objects.some((object) => object.id === activeObjectId)) {
     activeObjectId = null;
     clearActiveJump();
   }
@@ -460,6 +460,13 @@ function moveActiveObject(deltaCol, deltaRow) {
   return true;
 }
 
+function getObjectTileHeight(object, col, row) {
+  if (activeJump?.objectId === object.id && col === object.col && row === object.row) {
+    return activeJump.airborneSupport;
+  }
+  return getTileHeightAt(col, row);
+}
+
 function clearActiveJump() {
   if (!activeJump) return;
   window.clearTimeout(activeJump.timeoutId);
@@ -479,13 +486,6 @@ function startActiveJump() {
     }, 700),
   };
   requestRender();
-}
-
-function getObjectTileHeight(object, col, row) {
-  if (activeJump?.objectId === object.id && col === object.col && row === object.row) {
-    return activeJump.airborneSupport;
-  }
-  return getTileHeightAt(col, row);
 }
 
 function updateElevationReadout() {
