@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawGrid } from "../src/modules/rendering/renderer.js";
+import { drawGrid, drawTiles } from "../src/modules/rendering/renderer.js";
 
 test("drawGrid draws only grid lines, axes, and the origin marker", () => {
   const calls = { fills: 0, strokes: 0 };
@@ -43,4 +43,32 @@ test("drawGrid rotates X/Y axis labels through all four orientations", () => {
   assert.ok(near(half.get("+Y"), base.get("-Y")));
   assert.ok(near(right.get("+X"), left.get("-X")));
   assert.ok(near(right.get("+Y"), left.get("-Y")));
+});
+
+test("drawTiles flushes the plane before an object at its anchor and resumes in front-to-back order", () => {
+  const calls = [];
+  const context = {
+    fillStyle: null,
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    fill() { calls.push(`tile:${context.fillStyle}`); },
+    stroke() {},
+  };
+  const tiles = [
+    { col: -1, row: 0, height: 0, color: "#383838" },
+    { col: 0, row: 0, height: 0, color: "#383838" },
+    { col: 0, row: 1, height: 0, color: "#383838" },
+  ];
+
+  drawTiles(context, 200, 160, tiles, {
+    alreadySorted: true,
+    onAfterTile(tile) {
+      if (tile.col === 0 && tile.row === 0) return () => calls.push("object:0,0");
+      return null;
+    },
+  });
+
+  assert.deepEqual(calls, ["tile:#383838", "object:0,0", "tile:#383838"]);
 });

@@ -1,0 +1,128 @@
+const cubeDefinition = Object.freeze({
+  id: "cube",
+  footprint: Object.freeze([Object.freeze([0, 0])]),
+  heightLevels: 4,
+  colors: Object.freeze({
+    top: "#9e9e9e",
+    right: "#848484",
+    left: "#6c6c6c",
+    outline: null,
+  }),
+});
+
+export function createObjectModel() {
+  const objects = new Map();
+  const occupancy = new Map();
+  let nextId = 1;
+
+  function cellKey(col, row) {
+    return `${col},${row}`;
+  }
+
+  // Objek hasil restore/impor membawa id miliknya sendiri; penghitung harus melewatinya
+  // agar objek baru tidak memakai id yang sama dan menimpa objek yang sudah ada.
+  function reserveId(id) {
+    const match = /^object-(\d+)$/.exec(id);
+    if (!match) return;
+    const value = Number(match[1]);
+    if (Number.isSafeInteger(value)) nextId = Math.max(nextId, value + 1);
+  }
+
+  function allocateId() {
+    let id = `object-${nextId}`;
+    while (objects.has(id)) {
+      nextId += 1;
+      id = `object-${nextId}`;
+    }
+    nextId += 1;
+    return id;
+  }
+
+  function hasAt(col, row) {
+    return (occupancy.get(cellKey(col, row))?.size ?? 0) > 0;
+  }
+
+  function occupy(object) {
+    for (const [offsetCol, offsetRow] of cubeDefinition.footprint) {
+      const key = cellKey(object.col + offsetCol, object.row + offsetRow);
+      const ids = occupancy.get(key) ?? new Set();
+      ids.add(object.id);
+      occupancy.set(key, ids);
+    }
+  }
+
+  function vacate(object) {
+    for (const [offsetCol, offsetRow] of cubeDefinition.footprint) {
+      const key = cellKey(object.col + offsetCol, object.row + offsetRow);
+      const ids = occupancy.get(key);
+      ids?.delete(object.id);
+      if (ids?.size === 0) occupancy.delete(key);
+    }
+  }
+
+  return {
+    addCubeAt(col, row) {
+      if (!Number.isInteger(col) || !Number.isInteger(row) || hasAt(col, row)) return null;
+      const object = { id: allocateId(), definitionId: cubeDefinition.id, col, row };
+      objects.set(object.id, object);
+      occupy(object);
+      return object;
+    },
+    restore(object) {
+      if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
+        || object.definitionId !== cubeDefinition.id || objects.has(object.id)
+        || hasAt(object.col, object.row)) return false;
+      const stored = { ...object };
+      reserveId(stored.id);
+      objects.set(stored.id, stored);
+      occupy(stored);
+      return true;
+    },
+    remove(id) {
+      const object = objects.get(id);
+      if (!object) return null;
+      objects.delete(id);
+      vacate(object);
+      return object;
+    },
+    clear() {
+      objects.clear();
+      occupancy.clear();
+    },
+    rotate(direction) {
+      if (direction !== "left" && direction !== "right") return false;
+      const rotated = [...objects.values()].map((object) => {
+        const col = direction === "left" ? -object.row : object.row;
+        const row = direction === "left" ? object.col : -object.col;
+        return { ...object, col: col === 0 ? 0 : col, row: row === 0 ? 0 : row };
+      });
+      objects.clear();
+      occupancy.clear();
+      for (const object of rotated) {
+        objects.set(object.id, object);
+        occupy(object);
+      }
+      return true;
+    },
+    retainWithinGrid(gridSize) {
+      const center = (gridSize - 1) / 2;
+      const removed = [];
+      for (const object of [...objects.values()]) {
+        if (Math.abs(object.col) <= center && Math.abs(object.row) <= center) continue;
+        objects.delete(object.id);
+        vacate(object);
+        removed.push(object);
+      }
+      return removed;
+    },
+    hasAt(col, row) {
+      return hasAt(col, row);
+    },
+    getObjects() {
+      return [...objects.values()];
+    },
+    getDefinition(definitionId) {
+      return definitionId === cubeDefinition.id ? cubeDefinition : null;
+    },
+  };
+}

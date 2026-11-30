@@ -1,6 +1,17 @@
 import { MAX_ELEVATION } from "../core/isometric.js";
 
+function assertGridSize(gridSize) {
+  if (!Number.isSafeInteger(gridSize) || gridSize < 1 || gridSize % 2 === 0) {
+    throw new RangeError("Grid size must be a positive odd safe integer");
+  }
+}
+
 export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
+  assertGridSize(gridSize);
+  if (!Number.isInteger(maxElevation) || maxElevation < 0 || maxElevation > 255) {
+    throw new RangeError("Maximum elevation must be an integer between 0 and 255");
+  }
+
   let size = gridSize;
   let heights = new Uint8Array(size * size);
   let tilesByIndex = new Array(size * size);
@@ -8,6 +19,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   let tileRanks = new WeakMap();
   let maxHeight = 0;
   const counts = new Uint32Array(maxElevation + 1);
+  counts[0] = size * size;
 
   function recountHeights() {
     counts.fill(0);
@@ -19,6 +31,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   }
 
   function indexAt(col, row, forSize = size) {
+    if (!Number.isSafeInteger(col) || !Number.isSafeInteger(row)) return -1;
     const center = (forSize - 1) / 2;
     if (Math.abs(col) > center || Math.abs(row) > center) return -1;
     return (row + center) * forSize + col + center;
@@ -95,6 +108,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       return true;
     },
     resize(nextSize) {
+      assertGridSize(nextSize);
       if (nextSize === size) return false;
       const nextHeights = new Uint8Array(nextSize * nextSize);
       const overlap = Math.min((size - 1) / 2, (nextSize - 1) / 2);
@@ -115,8 +129,14 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       return true;
     },
     replaceHeights(nextSize, nextHeights) {
+      assertGridSize(nextSize);
       if (!(nextHeights instanceof Uint8Array) || nextHeights.length !== nextSize * nextSize) {
         throw new TypeError("Elevation data must match the grid size");
+      }
+      for (const height of nextHeights) {
+        if (height > maxElevation) {
+          throw new RangeError(`Elevation values must not exceed ${maxElevation}`);
+        }
       }
       size = nextSize;
       heights = new Uint8Array(nextHeights);

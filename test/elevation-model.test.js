@@ -224,3 +224,49 @@ test("rotasi kiri/kanan berurutan mempertahankan tinggi dan batas maksimum pada 
     }
   }
 });
+
+test("model: ukuran grid dan batas maksimum elevasi divalidasi", () => {
+  assert.throws(() => createElevationModel(0), RangeError);
+  assert.throws(() => createElevationModel(4), RangeError);
+  assert.throws(() => createElevationModel(3.5), RangeError);
+  assert.throws(() => createElevationModel(3, -1), RangeError);
+  assert.throws(() => createElevationModel(3, 1.5), RangeError);
+  assert.throws(() => createElevationModel(3, 256), RangeError);
+});
+
+test("model: koordinat non-integer atau non-finite tidak dapat dibaca maupun ditulis", () => {
+  const model = createElevationModel(9, 8);
+  for (const coordinate of [0.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(model.getHeightAt(coordinate, 0), 0);
+    assert.equal(model.getHeightAt(0, coordinate), 0);
+    assert.equal(model.setHeightAt(coordinate, 0, 3), false);
+    assert.equal(model.setHeightAt(0, coordinate, 3), false);
+  }
+  assert.equal(model.getMaxHeight(), 0);
+  assert.equal(model.setHeightAt(0, 0, 3), true);
+  assert.equal(model.getHeightAt(0, 0), 3);
+});
+
+test("model: resize menolak ukuran genap tanpa mengubah data atau ukuran aktif", () => {
+  const model = createElevationModel(3, 8);
+  model.setHeightAt(1, -1, 5);
+  assert.throws(() => model.resize(4), RangeError);
+  assert.throws(() => model.resize(0), RangeError);
+  assert.throws(() => model.resize(3.5), RangeError);
+  assert.equal(model.getHeightAt(1, -1), 5);
+  assert.equal(model.getHeightAt(0, 0), 0);
+  assert.equal(model.resize(3), false);
+  assert.equal(model.resize(5), true);
+  assert.equal(model.getHeightAt(1, -1), 5);
+});
+
+test("model: replaceHeights menolak elevasi di atas konfigurasi secara atomik", () => {
+  const model = createElevationModel(3, 4);
+  model.setHeightAt(0, 0, 2);
+  const invalid = new Uint8Array(25);
+  invalid[12] = 5;
+  assert.throws(() => model.replaceHeights(5, invalid), RangeError);
+  assert.equal(model.getHeightAt(0, 0), 2);
+  assert.equal(model.getMaxHeight(), 2);
+  assert.throws(() => model.replaceHeights(4, new Uint8Array(16)), RangeError);
+});

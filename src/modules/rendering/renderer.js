@@ -50,6 +50,18 @@ export function drawTile(context, centerX, centerY, color, strokeColor = null, s
   }
 }
 
+export function drawTileOutline(context, centerX, centerY, strokeColor = "#60a5fa", strokeWidth = 1) {
+  context.beginPath();
+  context.moveTo(centerX, centerY - tileH / 2);
+  context.lineTo(centerX + tileW / 2, centerY);
+  context.lineTo(centerX, centerY + tileH / 2);
+  context.lineTo(centerX - tileW / 2, centerY);
+  context.closePath();
+  context.strokeStyle = strokeColor;
+  context.lineWidth = strokeWidth;
+  context.stroke();
+}
+
 export function drawTileColumn(context, width, height, tile, {
   bounds = null,
   strokeColor = null,
@@ -355,6 +367,7 @@ export function drawTiles(context, width, height, tiles, {
   strokeColor = null,
   strokeWidth = 1,
   getTileHeight = () => 0,
+  onAfterTile = null,
 } = {}) {
   const originX = width / 2;
   const originY = height / 2;
@@ -378,6 +391,12 @@ export function drawTiles(context, width, height, tiles, {
       context.stroke();
     }
     batchCount = 0;
+  };
+  const drawAfterTile = (tile) => {
+    const draw = onAfterTile?.(tile);
+    if (typeof draw !== "function") return;
+    flushBatch();
+    draw();
   };
 
   for (const tile of sortedTiles) {
@@ -405,6 +424,7 @@ export function drawTiles(context, width, height, tiles, {
       );
       currentColor = null;
       renderedTiles += 1;
+      drawAfterTile(tile);
       continue;
     }
     if (color !== currentColor || batchCount >= tileBatchSize) {
@@ -421,6 +441,7 @@ export function drawTiles(context, width, height, tiles, {
     context.closePath();
     batchCount += 1;
     renderedTiles += 1;
+    drawAfterTile(tile);
   }
   flushBatch();
   return renderedTiles;

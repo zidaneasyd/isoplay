@@ -3,14 +3,14 @@ export function attachInspectorControls({
   panelToggle,
   worldToggle,
   worldInspectors,
+  inspectorItems,
   stepper,
   decrementButton,
   incrementButton,
   sizeInput,
   sizeLabel,
 }) {
-  if (![panel, worldToggle, worldInspectors, stepper, decrementButton,
-    incrementButton, sizeInput, sizeLabel].every(Boolean)) return { dispose() {} };
+  if (![stepper, decrementButton, incrementButton, sizeInput, sizeLabel].every(Boolean)) return { dispose() {} };
 
   const removers = [];
   const listen = (target, name, listener, options) => {
@@ -35,8 +35,18 @@ export function attachInspectorControls({
     worldInspectors.classList.toggle("is-collapsed", !expanded);
   }
 
-  listen(panelToggle, "click", togglePanel);
-  listen(worldToggle, "click", toggleWorld);
+  if (panel && panelToggle) listen(panelToggle, "click", togglePanel);
+  if (worldToggle && worldInspectors) listen(worldToggle, "click", toggleWorld);
+
+  for (const item of inspectorItems ?? []) {
+    listen(item, "click", () => {
+      const group = item.closest?.(".inspector-group");
+      if (!group) return;
+      const expanded = !group.classList.contains("is-open");
+      group.classList.toggle("is-open", expanded);
+      item.setAttribute?.("aria-expanded", String(expanded));
+    });
+  }
 
   let currentSize = 9;
   function syncSize() {

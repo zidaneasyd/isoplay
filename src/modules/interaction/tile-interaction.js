@@ -42,6 +42,11 @@ function sameTile(a, b) {
     && (a.color ?? null) === (b.color ?? null);
 }
 
+function roundedCoordinate(value) {
+  const rounded = Math.round(value);
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 function isWithinGrid(col, row, gridSize) {
   const center = (gridSize - 1) / 2;
   return Math.abs(col) <= center && Math.abs(row) <= center;
@@ -104,8 +109,8 @@ export function getTileAtPoint(
   const localY = point.y - height / 2;
   for (let level = highest; level >= 0; level -= 1) {
     const grid = screenToGrid(localX, localY + level * elevationStep);
-    const col = Math.round(grid.col);
-    const row = Math.round(grid.row);
+    const col = roundedCoordinate(grid.col);
+    const row = roundedCoordinate(grid.row);
     if (isWithinGrid(col, row, gridSize)
       && (getTileHeight(col, row) ?? 0) === level
       && Math.abs(grid.col - col) + Math.abs(grid.row - row) <= 1 + 1e-9) {
@@ -114,10 +119,10 @@ export function getTileAtPoint(
 
     const wallTile = getWallTileAtPoint(
       point, width, height, gridSize, getTileHeight,
-      Math.round(grid.col - 0.5), Math.round(grid.row), "x", 1, 0
+      roundedCoordinate(grid.col - 0.5), roundedCoordinate(grid.row), "x", 1, 0
     ) ?? getWallTileAtPoint(
       point, width, height, gridSize, getTileHeight,
-      Math.round(grid.col), Math.round(grid.row - 0.5), "y", 0, 1
+      roundedCoordinate(grid.col), roundedCoordinate(grid.row - 0.5), "y", 0, 1
     );
     if (wallTile) return wallTile;
   }
@@ -131,6 +136,9 @@ export function attachTileInteraction(canvas, {
   getMultiSelect = () => true,
   getTileHeight = () => 0,
   getMaxElevation = () => MAX_ELEVATION,
+  getObjectAtPoint = () => null,
+  onObjectSelect = () => {},
+  onEmptyObjectClick = () => {},
   selection,
   onHover = () => {},
   onSelectionChange = () => {},
@@ -154,8 +162,14 @@ export function attachTileInteraction(canvas, {
     );
   }
 
+  function objectAtPointer() {
+    if (!pointer) return null;
+    const { width, height } = getCanvasSize();
+    return getObjectAtPoint(camera.screenToWorld(pointer, width, height), width, height);
+  }
+
   function updateHover() {
-    const nextTile = getMultiSelect() ? tileAtPointer() : null;
+    const nextTile = tileAtPointer();
     const unchanged = sameTile(hoveredTile, nextTile);
     hoveredTile = nextTile;
     if (unchanged) return;
@@ -214,6 +228,13 @@ export function attachTileInteraction(canvas, {
     pointerdown(event) {
       pointer = canvasPoint(event);
       updateHover();
+      if (!getMultiSelect() && event.button === 0 && !event.shiftKey) {
+        const object = objectAtPointer();
+        onObjectSelect(object);
+        if (object) return;
+        onEmptyObjectClick(tileAtPointer());
+        return;
+      }
       if (!getMultiSelect()) return;
 
       const tile = tileAtPointer();

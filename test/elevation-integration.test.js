@@ -27,6 +27,8 @@ async function loadApp({ gridSize = 9 } = {}) {
     return Object.assign({
       listeners,
       style: {},
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute() {},
       addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
       removeEventListener() {},
       dispatchEvent(event) { for (const fn of listeners.get(event.type) ?? []) fn(event); return true; },
@@ -45,7 +47,8 @@ async function loadApp({ gridSize = 9 } = {}) {
     "grid-size-value": {},
     "show-axes": element({ checked: true }),
     "show-grid": element({ checked: true }),
-    "tile-selection": element({ checked: true }),
+    "tile-tool": element(),
+    "object-tool": element(),
     "sandbox-mode": element({ checked: false }),
     "hover-coordinates": {},
     "active-coordinates": {},
@@ -70,6 +73,7 @@ async function loadApp({ gridSize = 9 } = {}) {
     innerWidth: W, innerHeight: H, devicePixelRatio: 1,
     addEventListener() {},
     alert: (message) => alerts.push(message),
+    prompt: () => "uji",
   };
   globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
@@ -96,8 +100,7 @@ async function loadApp({ gridSize = 9 } = {}) {
     },
     // Matikan seleksi tile: menghapus seleksi dan hover agar overlay tidak ikut terhitung.
     deselect() {
-      elements["tile-selection"].checked = false;
-      elements["tile-selection"].dispatchEvent({ type: "change" });
+      elements["object-tool"].fire("click");
     },
     point: (col, row) => ({ clientX: W / 2 + (col - row) * 32, clientY: H / 2 + (col + row) * 16 }),
     click(col, row, extra = {}) {
@@ -140,6 +143,7 @@ async function loadApp({ gridSize = 9 } = {}) {
       URL.createObjectURL = saved.createObjectURL; URL.revokeObjectURL = saved.revokeObjectURL;
     },
   };
+  elements["tile-tool"].fire("click");
   app.render();
   return app;
 }
@@ -193,11 +197,12 @@ test("render: biaya gambar overlay berbanding dengan jumlah kolom berelevasi, bu
 
 test("elevasi: menekan + terus-menerus berhenti di batas atas, menekan - berhenti di nol", async () => {
   await withApp({}, (app) => {
+    assert.equal(app.readout.textContent, "", "tanpa tile terpilih, nilai elevasi kosong");
     app.click(0, 0);
     for (let i = 0; i < 100; i += 1) app.elements["elevation-inc"].fire("click");
-    assert.match(app.readout.textContent, /^32 /, `readout: ${app.readout.textContent}`);
+    assert.equal(app.readout.textContent, "32", `readout: ${app.readout.textContent}`);
     for (let i = 0; i < 200; i += 1) app.elements["elevation-dec"].fire("click");
-    assert.match(app.readout.textContent, /^0 /, `readout: ${app.readout.textContent}`);
+    assert.equal(app.readout.textContent, "0", `readout: ${app.readout.textContent}`);
   });
 });
 
@@ -223,6 +228,7 @@ test("impor: nilai tidak valid ditolak seluruhnya dan scene yang ada tidak berub
       { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 1, row: 0, height: 1.5 }] },
       { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 9, row: 0, height: 1 }] },
       { ...base, tiles: [{ col: 0, row: 0, height: Number.MAX_SAFE_INTEGER }] },
+      { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 0, row: 0, height: 4 }] },
       { ...base, gridSize: 10, tiles: [] },
       { ...base, version: 2, tiles: [] },
       "bukan json",
@@ -430,11 +436,11 @@ test("seleksi dan hit-testing tetap mengikuti tile berelevasi setelah rotasi", a
     const initial = elevatedPoint(1, 0, 3);
     app.click(1, 0, { clientY: initial.clientY });
     app.rotate("left");
-    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)");
+    assert.equal(app.elements["active-coordinates"].textContent, "(0, 1)");
 
     const rotated = elevatedPoint(0, 1, 3);
     app.click(0, 1, { clientY: rotated.clientY });
-    assert.equal(app.elements["active-coordinates"].textContent, "1 tile aktif (0, 1)",
+    assert.equal(app.elements["active-coordinates"].textContent, "(0, 1)",
       "hit-testing pada puncak tile yang berputar tetap memilih koordinat baru");
     assert.deepEqual((await app.exportJson()).tiles, [{ col: 0, row: 1, height: 3 }]);
   });
