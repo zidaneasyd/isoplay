@@ -4,32 +4,29 @@ import { createRenderScheduler } from "../rendering/animation.js?v=render-2";
 import { preventBrowserZoom } from "../controls/browser-controls.js";
 import {
   createBoardGeometry,
-  createTileBatchCache,
   drawBoard,
-  drawCachedTileBatch,
   drawGrid,
-  drawTile,
+  drawTileOutline,
   drawTileColumn,
-  drawTileBatch,
   drawTiles,
   countVisibleGridTiles,
   getVisibleTileBounds,
   isTileInBounds,
-} from "../rendering/renderer.js?v=render-5";
+} from "../rendering/renderer.js?v=render-6";
 import { elevationStep, gridToScreen, MAX_ELEVATION, tileH, tileW } from "../core/isometric.js";
 import { createInspector } from "../controls/inspector.js?v=camera-1";
 import { createRenderStats } from "../rendering/render-stats.js?v=stats-1";
 import { createGridTiles } from "../models/grid-model.js";
-import { createElevationModel } from "../models/elevation-model.js";
+import { createElevationModel } from "../models/elevation-model.js?v=audit-1";
 import { createObjectModel } from "../models/object-model.js";
 import { createSelectionModel } from "../models/selection-model.js";
 import {
   drawCubeObject,
-  drawCubeObjectPreview,
+  drawCubeObjectWireframe,
   drawCubeObjectSelection,
   isPointOnCubeObject,
-} from "../rendering/object-renderer.js";
-import { attachTileInteraction } from "../interaction/tile-interaction.js?v=camera-2";
+} from "../rendering/object-renderer.js?v=object-wireframe-1";
+import { attachTileInteraction } from "../interaction/tile-interaction.js?v=camera-3";
 import { createTileInfoPanel } from "../controls/tile-info-panel.js";
 import { createSandbox } from "../models/sandbox.js";
 import { attachInspectorControls } from "../controls/ui-controls.js";
@@ -166,7 +163,6 @@ const elevationValue = document.getElementById("elevation-value");
 function getTileHeightAt(col, row) {
   return elevationModel.getHeightAt(col, row);
 }
-const selectionGeometryCache = createTileBatchCache();
 const panel = createTileInfoPanel(
   document.getElementById("hover-coordinates"),
   document.getElementById("active-coordinates")
@@ -431,12 +427,18 @@ importJsonFile?.addEventListener("change", async () => {
     }
     const center = (data.gridSize - 1) / 2;
     const nextElevations = new Uint8Array(data.gridSize * data.gridSize);
+    const importedTileCoordinates = new Set();
     for (const tile of data.tiles) {
       if (!Number.isInteger(tile.col) || !Number.isInteger(tile.row)
         || Math.abs(tile.col) > center || Math.abs(tile.row) > center
         || !Number.isSafeInteger(tile.height) || tile.height < 0 || tile.height > MAX_ELEVATION) {
         throw new Error("Data elevasi tile tidak valid");
       }
+      const coordinate = `${tile.col},${tile.row}`;
+      if (importedTileCoordinates.has(coordinate)) {
+        throw new Error("Data elevasi berisi koordinat tile duplikat");
+      }
+      importedTileCoordinates.add(coordinate);
       nextElevations[(tile.row + center) * data.gridSize + tile.col + center] = tile.height;
     }
     const nextObjects = (data.objects ?? []).map((object) => ({
@@ -526,6 +528,7 @@ function rotatePlane(direction, render = true) {
 document.getElementById("rotate-clockwise")?.addEventListener("click", () => rotatePlane("right"));
 let cachedGridSize = null;
 let gridTiles = [];
+let flatGridTiles = [];
 let boardGeometry = null;
 let visibleTileCountKey = null;
 let visibleTileCount = 0;
@@ -565,7 +568,12 @@ function drawRaisedScene(
     if (!definition) continue;
     const tileHeight = getTileHeightAt(object.col, object.row);
     if (!isTileInBounds({ ...object, height: tileHeight + definition.heightLevels }, bounds)) continue;
-    events.push({ kind: "object", item: object, definition, layer: 1 });
+    events.push({
+      kind: "object",
+      item: object,
+      definition,
+      layer: activeTool === "tile" ? 3 : 1,
+    });
   }
   const overlays = [];
   for (const tile of selectedTiles) {
@@ -612,7 +620,8 @@ function drawRaisedScene(
     }
     if (event.kind === "object") {
       flushOverlays();
-      drawCubeObject(context, width, height, event.item, event.definition, {
+      const drawObject = activeTool === "tile" ? drawCubeObjectWireframe : drawCubeObject;
+      drawObject(context, width, height, event.item, event.definition, {
         getTileHeight: getTileHeightAt,
         strokeWidth: strokeScale,
       });
@@ -672,6 +681,7 @@ function renderFrame(dt) {
   if (gridSize !== cachedGridSize) {
     cachedGridSize = gridSize;
     gridTiles = createGridTiles(gridSize);
+    flatGridTiles = gridTiles.map(({ col, row }) => ({ col, row, height: 0, color: "#383838" }));
     elevationModel.bindTiles(gridTiles);
     boardGeometry = typeof globalThis.Path2D === "function" ? createBoardGeometry(gridSize) : null;
     if (selection.retainWithinGrid(gridSize)) {
@@ -705,22 +715,11 @@ function renderFrame(dt) {
       axisRotation: planeOrientation,
     });
   } else {
-    renderedTiles = drawTiles(context, width, height, gridTiles, {
+    renderedTiles = drawTiles(context, width, height, flatGridTiles, {
       alreadySorted: true,
       bounds: visibleBounds,
       strokeColor: showGrid ? "#4c4c4c" : null,
       strokeWidth: strokeScale,
-      getTileHeight: getTileHeightAt,
-      onAfterTile: (tile) => {
-        const object = objects.find((candidate) => candidate.col === tile.col && candidate.row === tile.row);
-        const definition = object && objectModel.getDefinition(object.definitionId);
-        if (!object || !definition
-          || !isTileInBounds({ ...object, height: getTileHeightAt(object.col, object.row) + definition.heightLevels }, visibleBounds)) return null;
-        return () => drawCubeObject(context, width, height, object, definition, {
-          getTileHeight: getTileHeightAt,
-          strokeWidth: strokeScale,
-        });
-      },
     });
     visibleTiles = renderedTiles;
     renderedGridLines = showGrid ? renderedTiles * 4 : 0;
@@ -733,82 +732,22 @@ function renderFrame(dt) {
   }
 
   const elevatedTiles = elevationModel.getElevatedTiles();
-  if (boardGeometry !== null && (elevatedTiles.length > 0 || objects.length > 0)) {
-    renderedTiles += drawRaisedScene(
-      context,
-      width,
-      height,
-      elevatedTiles,
-      objects,
-      selection.values(),
-      activeTool === "tile" && !hoveredTileIsSelected ? hoveredTile : null,
-      visibleBounds,
-      strokeScale,
-      showGrid
-    );
-  } else {
-    if (activeTool === "tile" && hoveredTile && !hoveredTileIsSelected) {
-      const position = gridToScreen(hoveredTile.col, hoveredTile.row);
-      drawTile(
-        context,
-        width / 2 + position.x,
-        height / 2 + position.y - (hoveredTile.height ?? 0) * elevationStep,
-        "rgba(189, 121, 82, 0.5)",
-        "rgba(255, 184, 138, 0.5)",
-        2 * strokeScale
-      );
-      renderedTiles += 1;
-    }
-
-    if (selection.hasUniformHeight()) {
-      const selectionStyle = {
-        fillColor: "rgba(153, 132, 194, 0.5)",
-        strokeColor: "rgba(211, 198, 255, 0.5)",
-        strokeWidth: 2 * strokeScale,
-      };
-      if (typeof globalThis.Path2D === "function") {
-        const geometry = selectionGeometryCache.get(
-          selection.getRevision(), width, height, selection.values()
-        );
-        renderedTiles += drawCachedTileBatch(context, geometry, {
-          ...selectionStyle,
-          originX: width / 2,
-          originY: height / 2,
-        });
-      } else {
-        renderedTiles += drawTileBatch(context, width, height, selection.values(), {
-          bounds: visibleBounds,
-          ...selectionStyle,
-        });
-      }
-    } else {
-      for (const tile of selection.values()) {
-        if (!isTileInBounds(tile, visibleBounds)) continue;
-        const position = gridToScreen(tile.col, tile.row);
-        drawTile(
-          context,
-          width / 2 + position.x,
-          height / 2 + position.y - (tile.height ?? 0) * elevationStep,
-          "rgba(153, 132, 194, 0.5)",
-          "rgba(211, 198, 255, 0.5)",
-          2 * strokeScale
-        );
-        renderedTiles += 1;
-      }
-    }
-  }
-
-  if (activeTool === "object" && hoveredTile
-    && !objectModel.hasAt(hoveredTile.col, hoveredTile.row)) {
-    drawCubeObjectPreview(context, width, height, hoveredTile, objectModel.getDefinition("cube"), {
-      getTileHeight: getTileHeightAt,
-      strokeWidth: strokeScale,
-    });
-  }
+  renderedTiles += drawRaisedScene(
+    context,
+    width,
+    height,
+    elevatedTiles,
+    objects,
+    selection.values(),
+    activeTool === "tile" && !hoveredTileIsSelected ? hoveredTile : null,
+    visibleBounds,
+    strokeScale,
+    showGrid
+  );
 
   const activeObject = objects.find((object) => object.id === activeObjectId);
   const activeDefinition = activeObject && objectModel.getDefinition(activeObject.definitionId);
-  if (activeObject && activeDefinition
+  if (activeTool === "object" && activeObject && activeDefinition
     && isTileInBounds({
       ...activeObject,
       height: getTileHeightAt(activeObject.col, activeObject.row) + activeDefinition.heightLevels,
@@ -818,6 +757,18 @@ function renderFrame(dt) {
       strokeWidth: strokeScale,
       name: getObjectDisplayName(activeObject),
     });
+  }
+
+  if (activeTool === "object" && hoveredTile && isTileInBounds(hoveredTile, visibleBounds)) {
+    const position = gridToScreen(hoveredTile.col, hoveredTile.row);
+    drawTileOutline(
+      context,
+      width / 2 + position.x,
+      height / 2 + position.y - (hoveredTile.height ?? 0) * elevationStep,
+      "#60a5fa",
+      strokeScale
+    );
+    renderedTiles += 1;
   }
 
   context.restore();

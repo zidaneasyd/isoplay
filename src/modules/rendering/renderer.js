@@ -50,6 +50,18 @@ export function drawTile(context, centerX, centerY, color, strokeColor = null, s
   }
 }
 
+export function drawTileOutline(context, centerX, centerY, strokeColor = "#60a5fa", strokeWidth = 1) {
+  context.beginPath();
+  context.moveTo(centerX, centerY - tileH / 2);
+  context.lineTo(centerX + tileW / 2, centerY);
+  context.lineTo(centerX, centerY + tileH / 2);
+  context.lineTo(centerX - tileW / 2, centerY);
+  context.closePath();
+  context.strokeStyle = strokeColor;
+  context.lineWidth = strokeWidth;
+  context.stroke();
+}
+
 export function drawTileColumn(context, width, height, tile, {
   bounds = null,
   strokeColor = null,

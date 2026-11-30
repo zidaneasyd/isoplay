@@ -228,6 +228,7 @@ test("impor: nilai tidak valid ditolak seluruhnya dan scene yang ada tidak berub
       { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 1, row: 0, height: 1.5 }] },
       { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 9, row: 0, height: 1 }] },
       { ...base, tiles: [{ col: 0, row: 0, height: Number.MAX_SAFE_INTEGER }] },
+      { ...base, tiles: [{ col: 0, row: 0, height: 3 }, { col: 0, row: 0, height: 4 }] },
       { ...base, gridSize: 10, tiles: [] },
       { ...base, version: 2, tiles: [] },
       "bukan json",

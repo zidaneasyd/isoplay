@@ -72,7 +72,7 @@ export function drawCubeObject(context, width, height, object, definition, {
   return true;
 }
 
-export function drawCubeObjectPreview(context, width, height, object, definition, {
+export function drawCubeObjectWireframe(context, width, height, object, definition, {
   getTileHeight = () => 0,
   strokeWidth = 1,
 } = {}) {
