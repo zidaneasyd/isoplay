@@ -26,7 +26,7 @@ import {
   drawCubeObjectSelection,
   isPointOnCubeObject,
 } from "../rendering/object-renderer.js?v=object-wireframe-1";
-import { attachTileInteraction } from "../interaction/tile-interaction.js?v=camera-3";
+import { attachTileInteraction, getTileAtPoint } from "../interaction/tile-interaction.js?v=camera-4";
 import { createTileInfoPanel } from "../controls/tile-info-panel.js";
 import { createSandbox } from "../models/sandbox.js";
 import { attachInspectorControls } from "../controls/ui-controls.js";
@@ -176,10 +176,20 @@ const renderStats = createRenderStats({
 });
 
 function getObjectAtPoint(point, width, height) {
+  const hitTile = getTileAtPoint(
+    point,
+    width,
+    height,
+    inspector.getGridSize(),
+    getTileHeightAt,
+    elevationModel.getMaxHeight()
+  );
   const candidates = objectModel.getObjects().sort((a, b) => comparePainterOrder(a, b)).reverse();
   for (const object of candidates) {
     const definition = objectModel.getDefinition(object.definitionId);
     if (isPointOnCubeObject(point, width, height, object, definition, { getTileHeight: getTileHeightAt })) {
+      if (hitTile && (hitTile.height > getTileHeightAt(object.col, object.row)
+        || comparePainterOrder(hitTile, object) > 0)) return null;
       return object;
     }
   }
@@ -576,6 +586,22 @@ function drawRaisedScene(
     });
   }
   const overlays = [];
+  if (activeTool === "tile") {
+    for (const object of objects) {
+      const tile = {
+        col: object.col,
+        row: object.row,
+        height: getTileHeightAt(object.col, object.row),
+      };
+      if (!isTileInBounds(tile, bounds)) continue;
+      overlays.push({
+        tile,
+        fillColor: "rgba(153, 174, 200, 0.24)",
+        strokeColor: "rgba(175, 195, 220, 0.18)",
+        layer: 2.5,
+      });
+    }
+  }
   for (const tile of selectedTiles) {
     overlays.push({
       tile,
@@ -591,7 +617,7 @@ function drawRaisedScene(
     });
   }
   for (const overlay of overlays) {
-    events.push({ kind: "overlay", item: overlay.tile, overlay, layer: 2 });
+    events.push({ kind: "overlay", item: overlay.tile, overlay, layer: overlay.layer ?? 2 });
   }
   events.sort((a, b) => comparePainterOrder(a.item, b.item) || a.layer - b.layer);
 
