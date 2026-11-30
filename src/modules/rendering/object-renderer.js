@@ -103,6 +103,7 @@ export function drawCubeObjectSelection(context, width, height, object, definiti
   getTileHeight = () => 0,
   strokeWidth = 1,
   name = "",
+  nameSize = 11 * strokeWidth,
 } = {}) {
   if (!object || !definition) return false;
   const geometry = getCubeGeometry(width, height, object, definition, getTileHeight);
@@ -117,7 +118,7 @@ export function drawCubeObjectSelection(context, width, height, object, definiti
 
   if (name && typeof context.fillText === "function") {
     context.fillStyle = "#bfdbfe";
-    context.font = `${11 * strokeWidth}px system-ui, -apple-system, sans-serif`;
+    context.font = `${nameSize}px system-ui, -apple-system, sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "bottom";
     context.fillText(name, geometry.centerX, geometry.topNorth.y - 7 * strokeWidth);

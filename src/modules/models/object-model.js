@@ -1,4 +1,4 @@
-const cubeDefinition = Object.freeze({
+const actorCubeDefinition = Object.freeze({
   id: "cube",
   footprint: Object.freeze([Object.freeze([0, 0])]),
   heightLevels: 4,
@@ -8,6 +8,10 @@ const cubeDefinition = Object.freeze({
     left: "#6c6c6c",
     outline: null,
   }),
+});
+const defaultCubeDefinition = Object.freeze({
+  ...actorCubeDefinition,
+  colors: Object.freeze({ top: "#404040", right: "#2d2d2d", left: "#252525", outline: null }),
 });
 
 export function createObjectModel() {
@@ -43,7 +47,7 @@ export function createObjectModel() {
   }
 
   function occupy(object) {
-    for (const [offsetCol, offsetRow] of cubeDefinition.footprint) {
+    for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
       const key = cellKey(object.col + offsetCol, object.row + offsetRow);
       const ids = occupancy.get(key) ?? new Set();
       ids.add(object.id);
@@ -52,7 +56,7 @@ export function createObjectModel() {
   }
 
   function vacate(object) {
-    for (const [offsetCol, offsetRow] of cubeDefinition.footprint) {
+    for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
       const key = cellKey(object.col + offsetCol, object.row + offsetRow);
       const ids = occupancy.get(key);
       ids?.delete(object.id);
@@ -61,18 +65,24 @@ export function createObjectModel() {
   }
 
   return {
-    addCubeAt(col, row) {
+    addCubeAt(col, row, type = "default") {
       if (!Number.isInteger(col) || !Number.isInteger(row) || hasAt(col, row)) return null;
-      const object = { id: allocateId(), definitionId: cubeDefinition.id, col, row };
+      const object = {
+        id: allocateId(),
+        definitionId: actorCubeDefinition.id,
+        type: type === "actor" ? "actor" : "default",
+        col,
+        row,
+      };
       objects.set(object.id, object);
       occupy(object);
       return object;
     },
     restore(object) {
       if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
-        || object.definitionId !== cubeDefinition.id || objects.has(object.id)
+        || object.definitionId !== actorCubeDefinition.id || objects.has(object.id)
         || hasAt(object.col, object.row)) return false;
-      const stored = { ...object };
+      const stored = { ...object, type: object.type === "actor" ? "actor" : "default" };
       reserveId(stored.id);
       objects.set(stored.id, stored);
       occupy(stored);
@@ -84,6 +94,27 @@ export function createObjectModel() {
       objects.delete(id);
       vacate(object);
       return object;
+    },
+    move(id, col, row) {
+      const object = objects.get(id);
+      if (!object || !Number.isInteger(col) || !Number.isInteger(row)
+        || (object.col === col && object.row === row)) return false;
+      for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
+        const occupied = occupancy.get(cellKey(col + offsetCol, row + offsetRow));
+        if (occupied && [...occupied].some((objectId) => objectId !== id)) return false;
+      }
+      vacate(object);
+      object.col = col;
+      object.row = row;
+      occupy(object);
+      return true;
+    },
+    setType(id, type) {
+      if (type !== "default" && type !== "actor") return false;
+      const object = objects.get(id);
+      if (!object || object.type === type) return false;
+      object.type = type;
+      return true;
     },
     clear() {
       objects.clear();
@@ -121,8 +152,9 @@ export function createObjectModel() {
     getObjects() {
       return [...objects.values()];
     },
-    getDefinition(definitionId) {
-      return definitionId === cubeDefinition.id ? cubeDefinition : null;
+    getDefinition(definitionId, type = "actor") {
+      if (definitionId !== actorCubeDefinition.id) return null;
+      return type === "actor" ? actorCubeDefinition : defaultCubeDefinition;
     },
   };
 }

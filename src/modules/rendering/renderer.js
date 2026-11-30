@@ -591,3 +591,96 @@ export function drawGrid(
 
   return renderedGridCells;
 }
+
+export function drawWorldAxes(context, width, height, {
+  zoom = 1,
+  offsetX = 0,
+  offsetY = 0,
+  pixelRatio = 1,
+  gridSize = 9,
+  margin = 64,
+  zHeight = 128,
+  color = "rgba(243, 244, 246, .8)",
+  strokeWidth = 1,
+} = {}) {
+  context.save();
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+  const origin = { x: width / 2 + offsetX, y: height / 2 + offsetY };
+  const directionX = { x: tileW / 2 * zoom, y: tileH / 2 * zoom };
+  const directionY = { x: -tileW / 2 * zoom, y: tileH / 2 * zoom };
+  const axisReach = (gridSize / 2) * Math.hypot(tileW / 2, tileH / 2) * zoom + margin;
+
+  function lineBounds(direction) {
+    let minT = -Infinity;
+    let maxT = Infinity;
+    for (const [position, delta, limit] of [
+      [origin.x, direction.x, width],
+      [origin.y, direction.y, height],
+    ]) {
+      if (Math.abs(delta) < 1e-9) {
+        if (position < 0 || position > limit) return null;
+        continue;
+      }
+      const first = (0 - position) / delta;
+      const second = (limit - position) / delta;
+      minT = Math.max(minT, Math.min(first, second));
+      maxT = Math.min(maxT, Math.max(first, second));
+    }
+    const maxAxisT = axisReach / Math.hypot(direction.x, direction.y);
+    minT = Math.max(minT, -maxAxisT);
+    maxT = Math.min(maxT, maxAxisT);
+    return minT <= maxT ? [minT, maxT] : null;
+  }
+
+  function drawAxis(direction, positiveLabel, negativeLabel) {
+    const bounds = lineBounds(direction);
+    if (!bounds) return;
+    const [minT, maxT] = bounds;
+    const start = { x: origin.x + minT * direction.x, y: origin.y + minT * direction.y };
+    const end = { x: origin.x + maxT * direction.x, y: origin.y + maxT * direction.y };
+    const length = Math.hypot(direction.x, direction.y) || 1;
+    const unit = { x: direction.x / length, y: direction.y / length };
+
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.strokeStyle = color;
+    context.lineWidth = strokeWidth;
+    context.stroke();
+
+    context.fillStyle = color;
+    context.font = "600 10px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(positiveLabel,
+      end.x - unit.x * 20 - unit.y * 8,
+      end.y - unit.y * 20 + unit.x * 8);
+    context.fillText(negativeLabel,
+      start.x + unit.x * 20 - unit.y * 8,
+      start.y + unit.y * 20 + unit.x * 8);
+  }
+
+  drawAxis(directionX, "+X", "-X");
+  drawAxis(directionY, "+Y", "-Y");
+
+  const zTip = { x: origin.x, y: origin.y - zHeight };
+  context.beginPath();
+  context.moveTo(origin.x, origin.y);
+  context.lineTo(zTip.x, zTip.y);
+  context.strokeStyle = color;
+  context.lineWidth = strokeWidth;
+  context.stroke();
+  context.beginPath();
+  context.moveTo(zTip.x, zTip.y);
+  context.lineTo(zTip.x - 4, zTip.y + 9);
+  context.moveTo(zTip.x, zTip.y);
+  context.lineTo(zTip.x + 4, zTip.y + 9);
+  context.stroke();
+  context.fillStyle = color;
+  context.font = "600 10px system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
+  context.fillText("+Z", zTip.x, zTip.y - 5);
+  context.restore();
+}

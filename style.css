@@ -1,4 +1,4 @@
-﻿.left-actions,
+.left-actions,
 .right-actions {
   position: fixed;
   top: 10px;
@@ -66,3 +66,29 @@
   .left-actions { top: 10px; left: 190px; }
   .right-actions { top: 44px; }
 }
+.main-state {
+  top: auto;
+  bottom: 34px;
+  left: calc(18vw + 20px);
+  right: auto;
+  width: min(28vw, 220px);
+}
+@media (max-width: 760px) {
+  .main-state {
+    left: 200px;
+    right: auto;
+    width: min(26vw, 180px);
+    bottom: 34px;
+  }
+}
+@media (max-width: 560px) {
+  .main-state {
+    left: 190px;
+    right: auto;
+    width: calc(100vw - 200px);
+    bottom: calc(52vh + 20px);
+  }
+}
+
+#mainState .object-details-section[hidden] { display:none; }
+#mainState .object-details-overlay { display:flex; flex-direction:column; gap:4px; }
