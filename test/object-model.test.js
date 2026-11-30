@@ -25,12 +25,29 @@ test("adding an object records its anchor and occupancy", () => {
   assert.deepEqual(object, {
     id: "object-1",
     definitionId: "cube",
+    type: "default",
     col: -2,
     row: 3,
   });
   assert.equal(model.hasAt(-2, 3), true);
   assert.equal(model.hasAt(-1, 3), false);
   assert.deepEqual(model.getObjects(), [object]);
+});
+
+test("object types are normalized and select the matching cube definition", () => {
+  const model = createObjectModel();
+  const defaultObject = model.addCubeAt(0, 0);
+  const actorModel = createObjectModel();
+  const actorObject = actorModel.addCubeAt(1, 0, "actor");
+
+  assert.equal(defaultObject.type, "default");
+  assert.deepEqual(model.getDefinition(defaultObject.definitionId, defaultObject.type).colors, {
+    top: "#404040", right: "#2d2d2d", left: "#252525", outline: null,
+  });
+  assert.equal(actorObject.type, "actor");
+  assert.deepEqual(actorModel.getDefinition(actorObject.definitionId, actorObject.type).colors, {
+    top: "#9e9e9e", right: "#848484", left: "#6c6c6c", outline: null,
+  });
 });
 
 test("invalid coordinates and occupied cells do not create extra objects", () => {
@@ -65,7 +82,7 @@ test("restore validates records and restores occupancy", () => {
   assert.equal(model.restore(first), false);
   assert.equal(model.restore(second), false);
   assert.equal(model.hasAt(2, -1), true);
-  assert.deepEqual(model.getObjects(), [first]);
+  assert.deepEqual(model.getObjects(), [{ ...first, type: "default" }]);
 });
 
 test("left and right rotations remap anchors and rebuild occupancy", () => {
@@ -132,7 +149,7 @@ test("restore stores a copy so later mutation of the source cannot desync occupa
   const source = { id: "object-9", definitionId: "cube", col: 1, row: 1 };
   model.restore(source);
   source.col = 4;
-  assert.deepEqual(model.getObjects()[0], { id: "object-9", definitionId: "cube", col: 1, row: 1 });
+  assert.deepEqual(model.getObjects()[0], { id: "object-9", definitionId: "cube", type: "default", col: 1, row: 1 });
   assert.equal(model.hasAt(1, 1), true);
   assert.equal(model.hasAt(4, 1), false);
 });

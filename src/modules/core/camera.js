@@ -73,11 +73,18 @@ export function attachCameraControls(canvas, {
     wheel(event) {
       event.preventDefault();
       if (event.shiftKey) {
-        if (event.deltaY !== 0) onRotate(event.deltaY < 0 ? "left" : "right");
+        const rotationDelta = event.deltaY || event.deltaX || 0;
+        if (rotationDelta !== 0) onRotate(rotationDelta < 0 ? "left" : "right");
         return;
       }
       const { width, height } = getCanvasSize();
-      const factor = Math.exp(-event.deltaY * 0.001);
+      const deltaMode = event.deltaMode ?? 0;
+      const deltaY = deltaMode === 1
+        ? event.deltaY * 16
+        : deltaMode === 2
+          ? event.deltaY * height
+          : event.deltaY;
+      const factor = Math.exp(-deltaY * 0.001);
       camera.zoomAt(camera.getState().zoom * factor, canvasPoint(event), width, height);
       onChange();
     },

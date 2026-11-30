@@ -26,9 +26,9 @@ test("cube draws left, right, and top faces in reference colors without outlines
   const object = model.addCubeAt(0, 0);
   const { context, calls } = createContext();
 
-  assert.equal(drawCubeObject(context, 200, 160, object, model.getDefinition("cube")), true);
+  assert.equal(drawCubeObject(context, 200, 160, object, model.getDefinition(object.definitionId, object.type)), true);
   assert.deepEqual(calls.filter((call) => call.type === "fill").map((call) => call.color), [
-    "#848484", "#6c6c6c", "#9e9e9e",
+    "#2d2d2d", "#252525", "#404040",
   ]);
   assert.equal(calls.some((call) => call.type === "stroke"), false);
 });
@@ -38,7 +38,7 @@ test("cube height is four elevation steps above the support tile", () => {
   const object = model.addCubeAt(0, 0);
   const { context, calls } = createContext();
 
-  drawCubeObject(context, 200, 160, object, model.getDefinition("cube"), {
+  drawCubeObject(context, 200, 160, object, model.getDefinition(object.definitionId, object.type), {
     getTileHeight: () => 3,
   });
 
@@ -55,7 +55,7 @@ test("cube projection follows its non-origin anchor", () => {
   const object = model.addCubeAt(1, -1);
   const { context, calls } = createContext();
 
-  drawCubeObject(context, 200, 160, object, model.getDefinition("cube"));
+  drawCubeObject(context, 200, 160, object, model.getDefinition(object.definitionId, object.type));
 
   assert.deepEqual(calls.find((call) => call.type === "move"), { type: "move", x: 196, y: 48 });
 });
@@ -85,7 +85,7 @@ test("selected object draws a thin outer outline and its label without filling f
   const { context, calls } = createContext();
   context.fillText = (text, x, y) => calls.push({ type: "text", text, x, y });
 
-  assert.equal(drawCubeObjectSelection(context, 200, 160, object, model.getDefinition(object.definitionId), {
+  assert.equal(drawCubeObjectSelection(context, 200, 160, object, model.getDefinition(object.definitionId, object.type), {
     name: "Object 01",
     strokeWidth: 1,
   }), true);

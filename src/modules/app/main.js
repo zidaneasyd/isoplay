@@ -64,7 +64,7 @@ const objectCount = document.getElementById("object-count");
 const objectTypeDropdown = document.getElementById("object-type");
 const cameraModeDropdown = document.getElementById("camera-mode");
 let activeObjectId = null;
-let activeTool = "object";
+let activeTool = "neutral";
 let cameraFollowMode = false;
 let axisMode = "plane";
 let activeJump = null;
@@ -333,6 +333,7 @@ function rotateHistoryCoordinates(direction) {
   }
 }
 function applyHistoryCommand(command, reverse) {
+  clearActiveJump();
   applyingHistory = true;
   if (command.type === "elevation") {
     const updates = command.changes.map((change) => ({ ...change, height: reverse ? change.before : change.after }));
@@ -612,6 +613,7 @@ importJsonFile?.addEventListener("change", async () => {
       objectIds.add(object.id);
       objectCells.add(cell);
     }
+    clearActiveJump();
     elevationModel.replaceHeights(data.gridSize, nextElevations);
     objectModel.clear();
     for (const object of nextObjects) objectModel.restore(object);

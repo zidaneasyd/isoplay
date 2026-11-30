@@ -10,7 +10,7 @@ function fakeNode() {
     className: "", textContent: "", dataset: {}, children: [],
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = [...items]; },
-    setAttribute() {}, click() {}, style: {},
+    setAttribute() {}, click() {}, closest() { return null; }, style: {},
     classList: { toggle() {}, add() {}, remove() {} },
   };
 }
@@ -20,8 +20,16 @@ async function loadApp({ gridSize = 9 } = {}) {
     document: globalThis.document, window: globalThis.window,
     raf: globalThis.requestAnimationFrame, Path2D: globalThis.Path2D,
     createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL,
+    HTMLElement: globalThis.HTMLElement,
+    BroadcastChannel: globalThis.BroadcastChannel,
   };
   const frames = [];
+  const channels = [];
+  const openedWindows = [];
+  const documentListeners = new Map();
+  const pendingTimers = new Map();
+  const clearedTimers = [];
+  let nextTimerId = 1;
   const translations = [];
   const exported = { blob: null };
   const fillStyles = [];
@@ -57,6 +65,15 @@ async function loadApp({ gridSize = 9 } = {}) {
     querySelector: (selector) => (selector === ".dropdown-trigger" ? trigger : selector === ".dropdown-label" ? label : null),
     querySelectorAll: () => [optionFree, optionFollow],
   });
+  const objectTypeTrigger = fakeNode();
+  const objectTypeLabel = fakeNode();
+  const defaultTypeOption = Object.assign(fakeNode(), { dataset: { value: "default" } });
+  const actorTypeOption = Object.assign(fakeNode(), { dataset: { value: "actor" } });
+  const objectTypeDropdown = element({
+    querySelector: (selector) => selector === ".dropdown-trigger" ? objectTypeTrigger
+      : selector === ".dropdown-label" ? objectTypeLabel : null,
+    querySelectorAll: () => [defaultTypeOption, actorTypeOption],
+  });
   const elements = {
     canvas, "grid-size": slider, "grid-size-value": {}, "show-axes": element({ checked: true }),
     "show-grid": element({ checked: true }), "tile-tool": element(), "object-tool": element(),
@@ -66,17 +83,32 @@ async function loadApp({ gridSize = 9 } = {}) {
     "reset-camera": element(), "save-json": element(), "import-json": element(),
     "import-json-file": element({ files: [], value: "" }),
     objectsList: element(), "object-details": element(), "object-count": { textContent: "" },
-    "camera-mode": dropdown, "rotate-clockwise": element(),
+    "camera-mode": dropdown, "object-type": objectTypeDropdown, "rotate-clockwise": element(),
   };
 
+  globalThis.HTMLElement = class FakeHTMLElement {};
+  class FakeBroadcastChannel {
+    constructor(name) { this.name = name; this.listeners = new Map(); this.messages = []; this.closed = false; channels.push(this); }
+    addEventListener(name, listener) { this.listeners.set(name, listener); }
+    postMessage(message) { this.messages.push(message); }
+    close() { this.closed = true; }
+    dispatch(data) { this.listeners.get("message")?.({ data }); }
+  }
+  globalThis.BroadcastChannel = FakeBroadcastChannel;
   globalThis.document = {
-    hidden: false, addEventListener() {},
+    hidden: false,
+    addEventListener(name, listener) { documentListeners.set(name, listener); },
     getElementById: (id) => elements[id],
     createElement: () => fakeNode(),
   };
   globalThis.window = {
     innerWidth: W, innerHeight: H, devicePixelRatio: 1, addEventListener() {},
     alert: () => {}, prompt: () => "uji",
+    setTimeout(callback, delay) { const id = nextTimerId++; pendingTimers.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { clearedTimers.push(id); pendingTimers.delete(id); },
+    BroadcastChannel: FakeBroadcastChannel,
+    location: { href: "https://isoplay.test/index.html" },
+    open(...args) { openedWindows.push(args); return {}; },
   };
   globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
@@ -85,13 +117,17 @@ async function loadApp({ gridSize = 9 } = {}) {
 
   instance += 1;
   await import(`../src/modules/app/main.js?object-audit=${instance}`);
+  // The application intentionally starts in neutral mode; object scenarios opt in explicitly.
+  elements["object-tool"].fire("click");
 
   let clock = 1000;
   const detailText = () => elements["object-details"].children
     .map((row) => row.children.map((cell) => cell.textContent).join("="));
   const app = {
-    elements, translations, detailText, fillStyles,
+    elements, translations, detailText, fillStyles, pendingTimers, clearedTimers, channels, openedWindows,
     frame() { while (frames.length) frames.shift()((clock += 16)); },
+    keydown(event) { documentListeners.get("keydown")?.({ target: null, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...event }); },
+    startJump() { app.keydown({ code: "Space", key: " " }); },
     render() { elements["show-grid"].dispatchEvent({ type: "change" }); app.frame(); },
     point: (col, row) => ({ clientX: W / 2 + (col - row) * 32, clientY: H / 2 + (col + row) * 16 }),
     click(col, row) {
@@ -100,6 +136,10 @@ async function loadApp({ gridSize = 9 } = {}) {
     },
     useTile() { elements["tile-tool"].fire("click"); },
     useObject() { elements["object-tool"].fire("click"); },
+    setObjectType(type) {
+      const option = type === "actor" ? actorTypeOption : defaultTypeOption;
+      objectTypeDropdown.fire("click", { target: { closest: () => option }, stopPropagation() {} });
+    },
     undo() { elements["undo-action"].fire("click"); },
     redo() { elements["redo-action"].fire("click"); },
     rotate(direction = "left") {
@@ -124,6 +164,10 @@ async function loadApp({ gridSize = 9 } = {}) {
     restore() {
       globalThis.document = saved.document; globalThis.window = saved.window;
       globalThis.requestAnimationFrame = saved.raf; globalThis.Path2D = saved.Path2D;
+      if (saved.HTMLElement === undefined) delete globalThis.HTMLElement;
+      else globalThis.HTMLElement = saved.HTMLElement;
+      if (saved.BroadcastChannel === undefined) delete globalThis.BroadcastChannel;
+      else globalThis.BroadcastChannel = saved.BroadcastChannel;
       URL.createObjectURL = saved.createObjectURL; URL.revokeObjectURL = saved.revokeObjectURL;
     },
   };
@@ -289,29 +333,196 @@ test("objek: daftar objek memilih objek dan panel detail terisi", async () => {
   });
 });
 
-test("objek: pilihan objek bertahan saat pindah ke alat tile dan dibersihkan saat kembali ke alat objek (perilaku saat ini)", async () => {
+test("objek: pilihan objek dibersihkan saat berpindah ke alat tile", async () => {
   await withApp({}, async (app) => {
     app.click(-3, 1);
     assert.equal(app.detailText().length, 5);
     app.useTile();
-    assert.equal(app.detailText().length, 5, "pindah ke tile tidak menghapus pilihan objek");
+    assert.equal(app.detailText().length, 0, "berpindah ke tile membersihkan pilihan objek");
     app.useObject();
-    assert.equal(app.detailText().length, 0, "kembali ke objek membersihkan pilihan");
+    assert.equal(app.detailText().length, 0, "objek tetap tidak terpilih saat kembali ke alat objek");
+  });
+});
+
+test("objek: Undo dan Redo membatalkan lompatan aktif", async () => {
+  await withApp({}, async (app) => {
+    app.setObjectType("actor");
+    app.click(0, 0);
+
+    app.startJump();
+    assert.equal(app.pendingTimers.size, 1, "lompatan membuat satu timer aktif");
+    app.keydown({ key: "d", code: "KeyD" });
+    app.undo();
+    assert.equal(app.pendingTimers.size, 0, "Undo membatalkan timer lompatan");
+    assert.equal(app.clearedTimers.length, 1);
+    assert.deepEqual(cells(await app.exportJson()), ["0,0"]);
+
+    app.startJump();
+    assert.equal(app.pendingTimers.size, 1);
+    app.redo();
+    assert.equal(app.pendingTimers.size, 0, "Redo juga membatalkan timer lompatan");
+    assert.equal(app.clearedTimers.length, 2);
+    assert.deepEqual(cells(await app.exportJson()), ["0,-1"]);
+  });
+});
+
+test("objek: impor scene membatalkan lompatan aktif meski ID objek dipakai ulang", async () => {
+  await withApp({}, async (app) => {
+    app.setObjectType("actor");
+    app.click(0, 0);
+    app.startJump();
+    assert.equal(app.pendingTimers.size, 1);
+
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9, tiles: [],
+      objects: [{ id: "object-1", definitionId: "cube", type: "actor", col: 1, row: 0 }],
+    });
+
+    assert.equal(app.pendingTimers.size, 0, "impor membatalkan timer dari scene sebelumnya");
+    assert.equal(app.clearedTimers.length, 1);
+    assert.deepEqual(await app.exportJson().then((data) => data.objects.map(({ id, type, col, row }) => ({ id, type, col, row }))), [
+      { id: "object-1", type: "actor", col: 1, row: 0 },
+    ]);
+  });
+});
+
+test("objek: WASD dan tombol panah memakai pemetaan gerak yang sama", async () => {
+  const cases = [
+    ["w", -1, 0], ["ArrowUp", -1, 0],
+    ["a", 0, 1], ["ArrowLeft", 0, 1],
+    ["s", 1, 0], ["ArrowDown", 1, 0],
+    ["d", 0, -1], ["ArrowRight", 0, -1],
+  ];
+  for (const [key, col, row] of cases) {
+    await withApp({}, async (app) => {
+      app.click(0, 0);
+      app.keydown({ key });
+      assert.deepEqual(cells(await app.exportJson()), [`${col},${row}`], `key ${key}`);
+    });
+  }
+});
+
+test("objek: gerak ditahan pada keempat batas grid", async () => {
+  const cases = [
+    [4, 0, "s"], [-4, 0, "w"], [0, 4, "a"], [0, -4, "d"],
+  ];
+  for (const [col, row, key] of cases) {
+    await withApp({}, async (app) => {
+      app.click(col, row);
+      app.keydown({ key });
+      assert.deepEqual(cells(await app.exportJson()), [`${col},${row}`], `blocked at (${col}, ${row}) with ${key}`);
+    });
+  }
+});
+
+test("objek: gerak ditolak ketika sel tujuan sudah ditempati", async () => {
+  await withApp({}, async (app) => {
+    await app.importJson({
+      format: "isoplay-world", version: 1, gridSize: 9, tiles: [],
+      objects: [
+        { id: "object-1", definitionId: "cube", col: 0, row: 0 },
+        { id: "object-2", definitionId: "cube", col: 0, row: -1 },
+      ],
+    });
+    app.pickFromList("object-1");
+    app.keydown({ key: "d" });
+    assert.deepEqual(cells(await app.exportJson()), ["0,-1", "0,0"]);
+  });
+});
+
+test("objek: gerak diizinkan untuk beda support dua level dan ditolak untuk tiga level", async () => {
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    app.useTile();
+    app.click(0, -1);
+    app.elements["elevation-inc"].fire("click");
+    app.elements["elevation-inc"].fire("click");
+    app.useObject();
+    app.pickFromList("object-1");
+    app.keydown({ key: "d" });
+    assert.deepEqual(cells(await app.exportJson()), ["0,-1"], "two levels remain traversable");
+  });
+
+  await withApp({}, async (app) => {
+    app.click(0, 0);
+    app.useTile();
+    app.click(0, -1);
+    for (let level = 0; level < 3; level += 1) app.elements["elevation-inc"].fire("click");
+    app.useObject();
+    app.pickFromList("object-1");
+    app.keydown({ key: "d" });
+    assert.deepEqual(cells(await app.exportJson()), ["0,0"], "three levels exceed the movement threshold");
+  });
+});
+
+test("objek: Undo dan Redo perubahan tipe memulihkan tipe sebelumnya", async () => {
+  await withApp({}, async (app) => {
+    app.setObjectType("actor");
+    app.click(0, 0);
+    app.setObjectType("default");
+    assert.equal((await app.exportJson()).objects[0].type, "default");
+    app.undo();
+    assert.equal((await app.exportJson()).objects[0].type, "actor");
+    app.redo();
+    assert.equal((await app.exportJson()).objects[0].type, "default");
+  });
+});
+
+test("sandbox: snapshot mempertahankan elevasi, tipe objek, rotasi, kamera, dan mode follow", async () => {
+  await withApp({}, async (app) => {
+    app.setObjectType("actor");
+    app.click(1, 0);
+    app.useTile();
+    app.click(2, 2);
+    app.elements["elevation-inc"].fire("click");
+    app.elements["elevation-inc"].fire("click");
+    app.useObject();
+    app.pickFromList("object-1");
+    app.followMode();
+    app.rotate("left");
+    app.elements.canvas.fire("wheel", { deltaY: -100, clientX: W / 2 + 40, clientY: H / 2, preventDefault() {} });
+
+    app.keydown({ key: "r", shiftKey: true });
+    assert.equal(app.openedWindows.length, 1);
+    assert.equal(app.channels.length, 1);
+    const channel = app.channels[0];
+    assert.ok(channel.name.startsWith("isoplay-sandbox-"));
+    assert.equal(app.pendingTimers.size, 1, "sandbox channel schedules its cleanup timeout");
+
+    channel.dispatch({ type: "sandbox-ready" });
+    assert.equal(channel.messages.length, 1);
+    const message = channel.messages[0];
+    assert.equal(message.type, "plane-snapshot");
+    assert.equal(message.snapshot.gridSize, 9);
+    assert.deepEqual(message.snapshot.elevations, [{ col: -2, row: 2, height: 2 }]);
+    assert.deepEqual(message.snapshot.objects, [{
+      id: "object-1", definitionId: "cube", type: "actor", col: 0, row: 1,
+    }]);
+    assert.equal(message.snapshot.planeOrientation, 1);
+    assert.equal(message.snapshot.cameraFollowMode, true);
+    assert.ok(message.snapshot.camera.zoom > 1);
+
+    channel.dispatch({ type: "snapshot-received" });
+    assert.equal(channel.closed, true);
+    assert.equal(app.pendingTimers.size, 0);
+    assert.equal(app.clearedTimers.length, 1);
   });
 });
 
 test("objek: kolom berelevasi di depan kubus digambar setelah kubus (urutan painter)", async () => {
   await withApp({}, async (app) => {
-    app.click(0, 0);                       // kubus di (0,0)
+    app.setObjectType("actor");
+    app.click(0, 0);                       // kubus actor di (0,0)
     app.useTile();
     app.click(1, 1);                       // tile di depan kubus (col+row lebih besar)
     for (let i = 0; i < 3; i += 1) app.elements["elevation-inc"].fire("click");
+    app.useObject();
     app.fillStyles.length = 0;
     app.render();
     const cubeTop = app.fillStyles.indexOf("#9e9e9e");
-    const wall = app.fillStyles.indexOf("#2d2d2d");
-    assert.ok(cubeTop >= 0, "puncak kubus tergambar");
-    assert.ok(wall > cubeTop, `dinding tile depan harus setelah kubus (kubus=${cubeTop}, dinding=${wall})`);
+    const walls = app.fillStyles.flatMap((color, index) => ["#2d2d2d", "#252525"].includes(color) ? [index] : []);
+    assert.ok(cubeTop >= 0, "puncak kubus actor tergambar");
+    assert.ok(walls.some((index) => index > cubeTop), `dinding tile depan harus setelah puncak kubus actor (kubus=${cubeTop}, dinding=${walls})`);
   });
 });
 
@@ -320,7 +531,7 @@ test("objek: urutan muka kubus kanan, kiri, lalu atas", async () => {
     app.click(0, 0);
     app.fillStyles.length = 0;
     app.render();
-    const faces = app.fillStyles.filter((color) => ["#848484", "#6c6c6c", "#9e9e9e"].includes(color));
-    assert.deepEqual(faces, ["#848484", "#6c6c6c", "#9e9e9e"]);
+    const faces = app.fillStyles.filter((color) => ["#2d2d2d", "#252525", "#404040"].includes(color));
+    assert.deepEqual(faces, ["#2d2d2d", "#252525", "#404040"]);
   });
 });

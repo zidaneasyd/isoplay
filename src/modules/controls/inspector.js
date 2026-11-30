@@ -5,7 +5,10 @@ export function createInspector(sizeInput, sizeValue, axesInput, gridInput, mult
 
   function updateGridSize() {
     const requestedSize = Number(sizeInput.value);
-    gridSize = Number.isFinite(requestedSize) ? Math.round(Math.min(301, Math.max(9, requestedSize))) : 9;
+    const clampedSize = Number.isFinite(requestedSize)
+      ? Math.min(301, Math.max(9, requestedSize))
+      : 9;
+    gridSize = Math.min(301, 9 + 2 * Math.round((clampedSize - 9) / 2));
     sizeInput.value = String(gridSize);
     sizeValue.value = `${gridSize} × ${gridSize}`;
     sizeValue.textContent = sizeValue.value;

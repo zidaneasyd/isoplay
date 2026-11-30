@@ -73,9 +73,11 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
   const gridToggle = makeToggle(true);
   function makeToolButton() {
     const toolListeners = new Map();
+    const attributes = new Map();
     return {
+      attributes,
       classList: { toggle() {}, add() {}, remove() {} },
-      setAttribute() {},
+      setAttribute(name, value) { attributes.set(name, value); },
       addEventListener(name, listener) { toolListeners.set(name, listener); },
       fire() { toolListeners.get("click")?.({ preventDefault() {} }); },
     };
@@ -133,7 +135,9 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
     assert.deepEqual([canvas.width, canvas.height], [1600, 1200]);
     assert.deepEqual(calls.transforms, [[2, 0, 0, 2, 0, 0]]);
     assert.equal(output.value, "9 \u00d7 9");
-    assert.equal(canvas.style.cursor, "", "alat Object aktif secara default sehingga kursor normal");
+    assert.equal(canvas.style.cursor, "", "mode netral memakai kursor normal");
+    assert.equal(tileTool.attributes.get("aria-pressed"), "false");
+    assert.equal(objectTool.attributes.get("aria-pressed"), "false");
     assert.ok(listeners.has("resize"));
     assert.ok(listeners.has("orientationchange"));
     assert.ok(listeners.has("focus"));
@@ -159,10 +163,11 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
 
     fireCanvas("pointermove", { clientX: 400, clientY: 300 });
     flush(1020);
-    assert.equal(hoverOutput.textContent, "(0, 0)");
+    assert.equal(hoverOutput.textContent, "—", "mode netral tidak menampilkan hover tile");
 
     tileTool.fire();
     assert.equal(canvas.style.cursor, "crosshair", "alat Tile memakai kursor crosshair");
+    assert.equal(hoverOutput.textContent, "(0, 0)", "aktivasi alat Tile memperbarui hover pointer terakhir");
     flush(1030);
     assert.equal(calls.fillStyles.at(-1), "rgba(189, 121, 82, 0.5)", "hover tile digambar pada alat Tile");
     fireCanvas("pointerdown", { clientX: 400, clientY: 300, button: 0, pointerId: 6, preventDefault() {} });

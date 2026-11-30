@@ -51,6 +51,20 @@ test("inspector clamps plane sizes to the supported 9 through 301 range", () => 
   assert.equal(output.value, "9 \u00d7 9");
 });
 
+test("inspector normalizes even grid sizes to the nearest supported odd size", () => {
+  const input = createInput(9);
+  const output = {};
+  const inspector = createInspector(input, output);
+
+  for (const [requested, expected] of [[10, 11], [12, 13], [300, 301], [8, 9], [302, 301]]) {
+    input.value = String(requested);
+    input.dispatch("input");
+    assert.equal(inspector.getGridSize(), expected, `requested ${requested}`);
+    assert.equal(input.value, String(expected), `input normalized for ${requested}`);
+    assert.equal(output.value, `${expected} \u00d7 ${expected}`, `output normalized for ${requested}`);
+  }
+});
+
 test("inspector exposes axis and grid visibility toggles", () => {
   const input = createInput(9);
   const output = {};

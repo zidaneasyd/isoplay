@@ -86,6 +86,42 @@ test("camera controls zoom with the wheel and pan with middle-button drag", () =
   assert.equal(canvas.listeners.size, 0);
 });
 
+test("wheel zoom normalizes line and page delta modes", () => {
+  const canvas = makeCanvas();
+  const camera = createCamera();
+  attachCameraControls(canvas, {
+    camera,
+    getCanvasSize: () => ({ width: 800, height: 600 }),
+  });
+  const fireWheel = (event) => canvas.listeners.get("wheel").listener({
+    clientX: 410, clientY: 320, preventDefault() {}, ...event,
+  });
+
+  fireWheel({ deltaY: -3, deltaMode: 1 });
+  assert.ok(Math.abs(camera.getState().zoom - Math.exp(0.048)) < 1e-12, "three lines are normalized to 48 pixels");
+
+  camera.reset();
+  fireWheel({ deltaY: -1, deltaMode: 2 });
+  assert.ok(Math.abs(camera.getState().zoom - Math.exp(0.6)) < 1e-12, "one page is normalized to the viewport height");
+});
+
+test("Shift + wheel rotation falls back to deltaX when deltaY is zero", () => {
+  const canvas = makeCanvas();
+  const camera = createCamera();
+  const rotations = [];
+  attachCameraControls(canvas, {
+    camera,
+    getCanvasSize: () => ({ width: 800, height: 600 }),
+    onRotate: (direction) => rotations.push(direction),
+  });
+  const fireWheel = (event) => canvas.listeners.get("wheel").listener({ preventDefault() {}, shiftKey: true, ...event });
+
+  fireWheel({ deltaY: 0, deltaX: -120 });
+  fireWheel({ deltaY: 0, deltaX: 120 });
+  fireWheel({ deltaY: -1, deltaX: 120 });
+  assert.deepEqual(rotations, ["left", "right", "left"], "deltaY takes precedence when both axes are present");
+});
+
 test("Shift + wheel rotates the plane and Shift + middle drag pans normally", () => {
   const canvas = makeCanvas();
   const camera = createCamera();
