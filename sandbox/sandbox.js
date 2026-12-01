@@ -192,9 +192,18 @@ function getObjectTileHeight(object, col, row) {
 function startJump() {
   const object = getActiveObject();
   if (!object || object.type !== "actor" || activeJump) return;
+  const supportHeight = getObjectSupportHeight(object);
+  const objectHeight = object.thickness ?? 4;
+  const overheadPlatforms = plane.platforms
+    .filter((platform) => platform.col === object.col && platform.row === object.row)
+    .map((platform) => getTileHeight(object.col, object.row) + platform.airLevel)
+    .filter((bottom) => bottom > supportHeight);
+  const ceilingHeight = overheadPlatforms.length ? Math.min(...overheadPlatforms) - objectHeight : Infinity;
+  const airborneSupport = Math.min(supportHeight + 3, ceilingHeight);
+  if (airborneSupport <= supportHeight) return;
   activeJump = {
     objectId: object.id,
-    airborneSupport: getObjectSupportHeight(object) + 3,
+    airborneSupport,
     timeoutId: window.setTimeout(() => {
       activeJump = null;
       updateCameraFollow(object);
