@@ -26,6 +26,11 @@ const defaultDefinition = {
   ...actorDefinition,
   colors: { top: "#404040", right: "#2d2d2d", left: "#252525", outline: null },
 };
+const platformDefinition = {
+  id: "platform",
+  heightLevels: 1,
+  colors: { top: "#383838", right: "#303030", left: "#252525", outline: null },
+};
 function getObjectDefinition(object) {
   return object.type === "actor" ? actorDefinition : defaultDefinition;
 }
@@ -33,7 +38,8 @@ function getObjectDefinition(object) {
 let plane = {
   gridSize: 9,
   elevations: [],
-  objects: [{ id: "object-1", definitionId: "cube", type: "default", thickness: 4, col: 0, row: 0 }],
+  platforms: [],
+  objects: [{ id: "object-1", definitionId: "cube", type: "default", thickness: 4, collision: true, col: 0, row: 0 }],
   activeObjectId: "object-1",
   showGrid: true,
   planeOrientation: 0,
@@ -60,13 +66,23 @@ function applyPlaneSnapshot(snapshot) {
     : [];
   const objects = Array.isArray(snapshot.objects)
     ? snapshot.objects.filter((object) => object.definitionId === "cube" && validCell(object, gridSize))
-      .map(({ id, definitionId, type, thickness, col, row }) => ({
+      .map(({ id, definitionId, type, thickness, collision, col, row }) => ({
         id, definitionId, type: type === "actor" ? "actor" : "default",
-        thickness: Number.isInteger(thickness) ? Math.max(1, Math.min(255, thickness)) : 4, col, row,
+        thickness: Number.isInteger(thickness) ? Math.max(1, Math.min(255, thickness)) : 4,
+        collision: collision !== false, col, row,
+      }))
+    : [];
+  const platforms = Array.isArray(snapshot.platforms)
+    ? snapshot.platforms.filter((platform) => validCell(platform, gridSize)
+      && Number.isInteger(platform.thickness) && platform.thickness >= 8
+      && platform.thickness <= 255 * 8 && platform.thickness % 8 === 0)
+      .map(({ id, col, row, thickness, airLevel, creationOrder }) => ({
+        id, col, row, thickness, airLevel: Number.isInteger(airLevel) ? Math.max(0, Math.min(255, airLevel)) : 1,
+        creationOrder,
       }))
     : [];
   if (objects.length === 0) {
-    objects.push({ id: "object-1", definitionId: "cube", type: "default", thickness: 4, col: 0, row: 0 });
+    objects.push({ id: "object-1", definitionId: "cube", type: "default", thickness: 4, collision: true, col: 0, row: 0 });
   }
   const camera = snapshot.camera ?? {};
   const zoom = Number.isFinite(camera.zoom) ? Math.min(4, Math.max(.25, camera.zoom)) : 1;
@@ -75,6 +91,7 @@ function applyPlaneSnapshot(snapshot) {
   plane = {
     gridSize,
     elevations,
+    platforms,
     objects,
     activeObjectId: objects[0].id,
     showGrid: snapshot.showGrid !== false,
@@ -156,7 +173,9 @@ function moveActiveObject(deltaCol, deltaRow) {
   const row = object.row + deltaRow;
   const center = (plane.gridSize - 1) / 2;
   if (Math.abs(col) > center || Math.abs(row) > center) return false;
-  if (plane.objects.some((other) => other.id !== object.id && other.col === col && other.row === row)) return false;
+  if (object.collision !== false && plane.objects.some((other) => (
+    other.id !== object.id && other.collision !== false && other.col === col && other.row === row
+  ))) return false;
 
   const getHeight = (x, y) => plane.elevations.find((tile) => tile.col === x && tile.row === y)?.height ?? 0;
   const currentSupport = getHeight(object.col, object.row);
@@ -213,7 +232,9 @@ function render() {
   const heights = new Map(plane.elevations.map((tile) => [`${tile.col},${tile.row}`, tile.height]));
   const getTileHeight = (col, row) => heights.get(`${col},${row}`) ?? 0;
   const bounds = getVisibleTileBounds(camera, width, height);
-  const maxElevation = plane.elevations.reduce((max, tile) => Math.max(max, tile.height), 0);
+  const maxElevation = plane.platforms.reduce((max, platform) => (
+    Math.max(max, (getTileHeight(platform.col, platform.row) + platform.airLevel + platform.thickness / 8))
+  ), plane.elevations.reduce((max, tile) => Math.max(max, tile.height), 0));
   const jumpAllowance = activeJump ? 3 : 0;
   bounds.maxCol += (maxElevation + jumpAllowance) / 4;
   bounds.maxRow += (maxElevation + jumpAllowance) / 4;
@@ -221,6 +242,13 @@ function render() {
 
   for (const tile of plane.elevations) {
     if (isTileInBounds(tile, bounds)) events.push({ kind: "tile", item: tile, layer: 0 });
+  }
+  for (const platform of plane.platforms) {
+    const supportHeight = getTileHeight(platform.col, platform.row) + platform.airLevel;
+    const item = { ...platform, thickness: platform.thickness / 8 };
+    if (isTileInBounds({ ...item, height: supportHeight + item.thickness }, bounds)) {
+      events.push({ kind: "platform", item, definition: platformDefinition, supportHeight, layer: 0.5 });
+    }
   }
   for (const object of plane.objects) {
     const definition = getObjectDefinition(object);
@@ -239,6 +267,11 @@ function render() {
         strokeColor: plane.showGrid ? "#4c4c4c" : null,
         strokeWidth: strokeScale,
         getTileHeight,
+      });
+    } else if (event.kind === "platform") {
+      drawCubeObject(context, width, height, event.item, event.definition, {
+        getTileHeight: () => event.supportHeight,
+        strokeWidth: strokeScale,
       });
     } else {
       const objectTileHeight = (col, row) => getObjectTileHeight(event.item, col, row);

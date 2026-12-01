@@ -21,7 +21,6 @@
 }
 .left-actions::before { content: "Quick Tool:"; }
 .right-actions::before { content: "Action menu: \22EE"; }
-.right-actions #rotate-clockwise { display: none; }
 .left-actions { left: calc(18vw + 20px); }
 .right-actions {
   right: calc(var(--active-right-box-width) + 18px);
