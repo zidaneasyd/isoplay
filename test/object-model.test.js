@@ -26,8 +26,11 @@ test("adding an object records its anchor and occupancy", () => {
     id: "object-1",
     definitionId: "cube",
     type: "default",
+    thickness: 4,
+    collision: true,
     col: -2,
     row: 3,
+    supportPlatformId: null,
   });
   assert.equal(model.hasAt(-2, 3), true);
   assert.equal(model.hasAt(-1, 3), false);
@@ -82,7 +85,7 @@ test("restore validates records and restores occupancy", () => {
   assert.equal(model.restore(first), false);
   assert.equal(model.restore(second), false);
   assert.equal(model.hasAt(2, -1), true);
-  assert.deepEqual(model.getObjects(), [{ ...first, type: "default" }]);
+  assert.deepEqual(model.getObjects(), [{ ...first, type: "default", thickness: 4, collision: true }]);
 });
 
 test("left and right rotations remap anchors and rebuild occupancy", () => {
@@ -149,7 +152,9 @@ test("restore stores a copy so later mutation of the source cannot desync occupa
   const source = { id: "object-9", definitionId: "cube", col: 1, row: 1 };
   model.restore(source);
   source.col = 4;
-  assert.deepEqual(model.getObjects()[0], { id: "object-9", definitionId: "cube", type: "default", col: 1, row: 1 });
+  assert.deepEqual(model.getObjects()[0], {
+    id: "object-9", definitionId: "cube", type: "default", col: 1, row: 1, thickness: 4, collision: true,
+  });
   assert.equal(model.hasAt(1, 1), true);
   assert.equal(model.hasAt(4, 1), false);
 });

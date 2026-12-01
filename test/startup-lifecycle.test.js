@@ -93,8 +93,20 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
   const undoButton = makeButton();
   const redoButton = makeButton();
   const rotateButton = makeButton();
+  // Node DOM-tiruan ringan untuk elemen yang dibuat lewat document.createElement (mis.
+  // pesan "Belum ada objek atau platform" yang dirender syncObjectsPanel saat startup).
+  function fakeNode() {
+    return {
+      className: "", textContent: "", dataset: {}, style: {}, children: [],
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      setAttribute() {}, closest() { return null; },
+      classList: { toggle() {}, add() {}, remove() {} },
+    };
+  }
   globalThis.document = {
     hidden: false,
+    createElement: () => fakeNode(),
     addEventListener(name, listener) { documentListeners.set(name, listener); },
     getElementById(id) {
       return ({
@@ -169,7 +181,7 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
     assert.equal(canvas.style.cursor, "crosshair", "alat Tile memakai kursor crosshair");
     assert.equal(hoverOutput.textContent, "(0, 0)", "aktivasi alat Tile memperbarui hover pointer terakhir");
     flush(1030);
-    assert.equal(calls.fillStyles.at(-1), "rgba(189, 121, 82, 0.5)", "hover tile digambar pada alat Tile");
+    assert.equal(calls.fillStyles.at(-1), "rgba(255, 166, 77, 0.18)", "hover tile digambar pada alat Tile");
     fireCanvas("pointerdown", { clientX: 400, clientY: 300, button: 0, pointerId: 6, preventDefault() {} });
     fireCanvas("pointerup", { clientX: 400, clientY: 300 });
     flush(1040);

@@ -77,6 +77,7 @@ async function loadApp({ gridSize = 9 } = {}) {
   const elements = {
     canvas, "grid-size": slider, "grid-size-value": {}, "show-axes": element({ checked: true }),
     "show-grid": element({ checked: true }), "tile-tool": element(), "object-tool": element(),
+    "platform-tool": element(),
     "sandbox-mode": element({ checked: false }), "hover-coordinates": {}, "active-coordinates": {},
     "elevation-inc": element(), "elevation-dec": element(), "elevation-value": { textContent: "" },
     "undo-action": element({ disabled: true }), "redo-action": element({ disabled: true }),
@@ -136,6 +137,7 @@ async function loadApp({ gridSize = 9 } = {}) {
     },
     useTile() { elements["tile-tool"].fire("click"); },
     useObject() { elements["object-tool"].fire("click"); },
+    usePlatform() { elements["platform-tool"].fire("click"); },
     setObjectType(type) {
       const option = type === "actor" ? actorTypeOption : defaultTypeOption;
       objectTypeDropdown.fire("click", { target: { closest: () => option }, stopPropagation() {} });
@@ -336,7 +338,7 @@ test("objek: daftar objek memilih objek dan panel detail terisi", async () => {
 test("objek: pilihan objek dibersihkan saat berpindah ke alat tile", async () => {
   await withApp({}, async (app) => {
     app.click(-3, 1);
-    assert.equal(app.detailText().length, 5);
+    assert.equal(app.detailText().length, 6);
     app.useTile();
     assert.equal(app.detailText().length, 0, "berpindah ke tile membersihkan pilihan objek");
     app.useObject();
@@ -363,6 +365,22 @@ test("objek: Undo dan Redo membatalkan lompatan aktif", async () => {
     assert.equal(app.pendingTimers.size, 0, "Redo juga membatalkan timer lompatan");
     assert.equal(app.clearedTimers.length, 2);
     assert.deepEqual(cells(await app.exportJson()), ["0,-1"]);
+  });
+});
+
+test("objek: lompatan tidak menembus platform yang menempel tepat di atas objek", async () => {
+  await withApp({}, async (app) => {
+    app.setObjectType("actor");
+    app.click(0, 0);
+    app.usePlatform();
+    app.click(0, 0);
+    app.useObject();
+    app.click(0, 0);
+    assert.equal((await app.exportJson()).objects[0].type, "actor", "aktor harus terpilih kembali");
+
+    app.startJump();
+    assert.equal(app.pendingTimers.size, 0,
+      "platform menempel tepat di batas atas objek (tanpa ruang) sehingga lompatan harus ditolak");
   });
 });
 
@@ -497,6 +515,7 @@ test("sandbox: snapshot mempertahankan elevasi, tipe objek, rotasi, kamera, dan 
     assert.deepEqual(message.snapshot.elevations, [{ col: -2, row: 2, height: 2 }]);
     assert.deepEqual(message.snapshot.objects, [{
       id: "object-1", definitionId: "cube", type: "actor", col: 0, row: 1,
+      thickness: 4, collision: true, creationOrder: 1, supportPlatformId: null,
     }]);
     assert.equal(message.snapshot.planeOrientation, 1);
     assert.equal(message.snapshot.cameraFollowMode, true);

@@ -808,9 +808,22 @@ function startActiveJump() {
   if (!activeObjectId || activeTool === "tile" || activeJump) return;
   const object = objectModel.getObjects().find((candidate) => candidate.id === activeObjectId);
   if (!object || object.type !== "actor") return;
+  // Lompatan tidak boleh menembus platform yang ada tepat di atas objek: batasi
+  // airborneSupport pada bagian bawah platform terdekat di atasnya (dikurangi tebal
+  // objek sendiri), dan batalkan lompatan jika memang tidak ada ruang untuk naik.
+  const supportHeight = getObjectSupportHeight(object);
+  const objectThickness = object.thickness ?? 4;
+  const terrainHeight = getTileHeightAt(object.col, object.row);
+  const overheadBottoms = platformModel.getPlatforms()
+    .filter((platform) => platform.col === object.col && platform.row === object.row)
+    .map((platform) => terrainHeight + platform.airLevel)
+    .filter((bottom) => bottom > supportHeight);
+  const ceilingHeight = overheadBottoms.length ? Math.min(...overheadBottoms) - objectThickness : Infinity;
+  const airborneSupport = Math.min(supportHeight + 3, ceilingHeight);
+  if (airborneSupport <= supportHeight) return;
   activeJump = {
     objectId: object.id,
-    airborneSupport: getObjectSupportHeight(object) + 3,
+    airborneSupport,
     timeoutId: window.setTimeout(() => {
       activeJump = null;
       requestRender();
@@ -1555,6 +1568,11 @@ sizeInput.addEventListener("input", () => {
   elevationModel.resize(nextSize);
 
   editorGridSize = nextSize;
+  // Tile/objek yang sedang di-hover bisa jadi berada di luar grid baru (atau tingginya
+  // berubah karena elevasi hantu dibuang). Tanpa ini, overlay hover lama tetap digambar
+  // di posisi/tinggi usang walau tile itu sudah tidak ada — konsisten dengan setiap
+  // operasi lain yang mengubah grid (import, rotate, reset camera) yang selalu me-refresh hover.
+  interaction.refreshHover();
   if (!applyingHistory) recordCommand({ type: "resize", beforeSize: previousSize, afterSize: nextSize, removedTiles, removedObjects, removedPlatforms });
 });
 document.addEventListener("keydown", (event) => {
