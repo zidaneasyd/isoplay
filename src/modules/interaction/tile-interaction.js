@@ -138,8 +138,11 @@ export function attachTileInteraction(canvas, {
   getTileHeight = () => 0,
   getMaxElevation = () => MAX_ELEVATION,
   getObjectAtPoint = () => null,
+  getPlatformAtPoint = () => null,
   onObjectSelect = () => {},
+  onPlatformSelect = () => {},
   onEmptyObjectClick = () => {},
+  onPlatformPlace = () => {},
   selection,
   onHover = () => {},
   onSelectionChange = () => {},
@@ -169,8 +172,20 @@ export function attachTileInteraction(canvas, {
     return getObjectAtPoint(camera.screenToWorld(pointer, width, height), width, height);
   }
 
+  function platformAtPointer() {
+    if (!pointer) return null;
+    const { width, height } = getCanvasSize();
+    return getPlatformAtPoint(camera.screenToWorld(pointer, width, height), width, height);
+  }
+
   function updateHover() {
-    const nextTile = getPointerMode() === "neutral" ? null : tileAtPointer();
+    let nextTile;
+    if (getPointerMode() === "neutral") {
+      const platform = platformAtPointer();
+      nextTile = platform ? { col: platform.col, row: platform.row, height: platform.hoverHeight } : null;
+    } else {
+      nextTile = tileAtPointer();
+    }
     const unchanged = sameTile(hoveredTile, nextTile);
     hoveredTile = nextTile;
     if (unchanged) return;
@@ -229,10 +244,18 @@ export function attachTileInteraction(canvas, {
     pointerdown(event) {
       pointer = canvasPoint(event);
       updateHover();
-      if (!getMultiSelect() && event.button === 0 && !event.shiftKey) {
+      if (getPointerMode() === "platform") {
+        if (event.button === 0) onPlatformPlace(tileAtPointer());
+        return;
+      }
+      if (!getMultiSelect() && event.button === 0 && (getPointerMode() === "neutral" || !event.shiftKey)) {
         const object = objectAtPointer();
         onObjectSelect(object);
         if (object) return;
+        if (getPointerMode() === "neutral") {
+          onPlatformSelect(platformAtPointer());
+          return;
+        }
         if (getPointerMode() === "object") onEmptyObjectClick(tileAtPointer());
         return;
       }

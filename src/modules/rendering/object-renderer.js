@@ -18,7 +18,8 @@ function getCubeGeometry(width, height, object, definition, getTileHeight) {
   const position = gridToScreen(object.col, object.row);
   const centerX = width / 2 + position.x;
   const baseCenterY = height / 2 + position.y - getTileHeight(object.col, object.row) * elevationStep;
-  const topCenterY = baseCenterY - definition.heightLevels * elevationStep;
+  const heightLevels = Number.isInteger(object.thickness) ? object.thickness : definition.heightLevels;
+  const topCenterY = baseCenterY - heightLevels * elevationStep;
   const halfWidth = tileW / 2;
   const halfHeight = tileH / 2;
 

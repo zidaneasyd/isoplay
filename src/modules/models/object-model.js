@@ -46,6 +46,19 @@ export function createObjectModel() {
     return (occupancy.get(cellKey(col, row))?.size ?? 0) > 0;
   }
 
+  function canOccupy(object, col, row) {
+    for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
+      const ids = occupancy.get(cellKey(col + offsetCol, row + offsetRow));
+      if (!ids) continue;
+      for (const id of ids) {
+        if (id === object.id) continue;
+        const other = objects.get(id);
+        if (object.collision !== false && other?.collision !== false) return false;
+      }
+    }
+    return true;
+  }
+
   function occupy(object) {
     for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
       const key = cellKey(object.col + offsetCol, object.row + offsetRow);
@@ -65,24 +78,34 @@ export function createObjectModel() {
   }
 
   return {
-    addCubeAt(col, row, type = "default") {
-      if (!Number.isInteger(col) || !Number.isInteger(row) || hasAt(col, row)) return null;
+    addCubeAt(col, row, type = "default", supportPlatformId = null) {
+      if (!Number.isInteger(col) || !Number.isInteger(row)) return null;
       const object = {
         id: allocateId(),
         definitionId: actorCubeDefinition.id,
         type: type === "actor" ? "actor" : "default",
+        thickness: 4,
+        collision: true,
         col,
         row,
+        supportPlatformId: supportPlatformId ?? null,
       };
+      if (!canOccupy(object, col, row)) return null;
       objects.set(object.id, object);
       occupy(object);
       return object;
     },
     restore(object) {
       if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
-        || object.definitionId !== actorCubeDefinition.id || objects.has(object.id)
-        || hasAt(object.col, object.row)) return false;
-      const stored = { ...object, type: object.type === "actor" ? "actor" : "default" };
+        || object.definitionId !== actorCubeDefinition.id || objects.has(object.id)) return false;
+      const thickness = Number.isInteger(object.thickness) ? Math.max(1, Math.min(255, object.thickness)) : 4;
+      const stored = {
+        ...object,
+        type: object.type === "actor" ? "actor" : "default",
+        thickness,
+        collision: object.collision !== false,
+      };
+      if (!canOccupy(stored, stored.col, stored.row)) return false;
       reserveId(stored.id);
       objects.set(stored.id, stored);
       occupy(stored);
@@ -95,17 +118,15 @@ export function createObjectModel() {
       vacate(object);
       return object;
     },
-    move(id, col, row) {
+    move(id, col, row, supportPlatformId = null) {
       const object = objects.get(id);
       if (!object || !Number.isInteger(col) || !Number.isInteger(row)
         || (object.col === col && object.row === row)) return false;
-      for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
-        const occupied = occupancy.get(cellKey(col + offsetCol, row + offsetRow));
-        if (occupied && [...occupied].some((objectId) => objectId !== id)) return false;
-      }
+      if (!canOccupy(object, col, row)) return false;
       vacate(object);
       object.col = col;
       object.row = row;
+      object.supportPlatformId = supportPlatformId;
       occupy(object);
       return true;
     },
@@ -114,6 +135,19 @@ export function createObjectModel() {
       const object = objects.get(id);
       if (!object || object.type === type) return false;
       object.type = type;
+      return true;
+    },
+    setThickness(id, thickness) {
+      const object = objects.get(id);
+      if (!object || !Number.isInteger(thickness) || thickness < 1 || thickness > 255 || object.thickness === thickness) return false;
+      object.thickness = thickness;
+      return true;
+    },
+    setCollision(id, collision) {
+      const object = objects.get(id);
+      if (!object || typeof collision !== "boolean" || object.collision === collision) return false;
+      if (collision && !canOccupy({ ...object, collision: true }, object.col, object.row)) return false;
+      object.collision = collision;
       return true;
     },
     clear() {
