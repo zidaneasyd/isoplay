@@ -78,7 +78,7 @@ export function createObjectModel() {
   }
 
   return {
-    addCubeAt(col, row, type = "default") {
+    addCubeAt(col, row, type = "default", supportPlatformId = null) {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return null;
       const object = {
         id: allocateId(),
@@ -88,6 +88,7 @@ export function createObjectModel() {
         collision: true,
         col,
         row,
+        supportPlatformId: supportPlatformId ?? null,
       };
       if (!canOccupy(object, col, row)) return null;
       objects.set(object.id, object);
@@ -117,7 +118,7 @@ export function createObjectModel() {
       vacate(object);
       return object;
     },
-    move(id, col, row) {
+    move(id, col, row, supportPlatformId = null) {
       const object = objects.get(id);
       if (!object || !Number.isInteger(col) || !Number.isInteger(row)
         || (object.col === col && object.row === row)) return false;
@@ -125,6 +126,7 @@ export function createObjectModel() {
       vacate(object);
       object.col = col;
       object.row = row;
+      object.supportPlatformId = supportPlatformId;
       occupy(object);
       return true;
     },

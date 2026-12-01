@@ -66,10 +66,10 @@ function applyPlaneSnapshot(snapshot) {
     : [];
   const objects = Array.isArray(snapshot.objects)
     ? snapshot.objects.filter((object) => object.definitionId === "cube" && validCell(object, gridSize))
-      .map(({ id, definitionId, type, thickness, collision, col, row }) => ({
+      .map(({ id, definitionId, type, thickness, collision, col, row, supportPlatformId }) => ({
         id, definitionId, type: type === "actor" ? "actor" : "default",
         thickness: Number.isInteger(thickness) ? Math.max(1, Math.min(255, thickness)) : 4,
-        collision: collision !== false, col, row,
+        collision: collision !== false, col, row, supportPlatformId: supportPlatformId ?? null,
       }))
     : [];
   const platforms = Array.isArray(snapshot.platforms)
@@ -77,7 +77,7 @@ function applyPlaneSnapshot(snapshot) {
       && Number.isInteger(platform.thickness) && platform.thickness >= 8
       && platform.thickness <= 255 * 8 && platform.thickness % 8 === 0)
       .map(({ id, col, row, thickness, airLevel, creationOrder }) => ({
-        id, col, row, thickness, airLevel: Number.isInteger(airLevel) ? Math.max(0, Math.min(255, airLevel)) : 1,
+        id, col, row, thickness, airLevel: Number.isInteger(airLevel) ? Math.max(0, Math.min(255, airLevel)) : 0,
         creationOrder,
       }))
     : [];
@@ -113,6 +113,18 @@ function comparePainterOrder(a, b) {
     || (a.col - a.row) - (b.col - b.row);
 }
 
+function compareRenderEvents(a, b) {
+  const painter = comparePainterOrder(a.item, b.item);
+  if (painter) return painter;
+  if (a.kind === "tile" || b.kind === "tile") {
+    return a.kind === b.kind ? 0 : a.kind === "tile" ? -1 : 1;
+  }
+  if (["platform", "object"].includes(a.kind) && ["platform", "object"].includes(b.kind)) {
+    return a.supportHeight - b.supportHeight || a.layer - b.layer;
+  }
+  return a.layer - b.layer;
+}
+
 function getActiveObject() {
   return plane.objects.find((object) => object.id === plane.activeObjectId) ?? null;
 }
@@ -122,26 +134,59 @@ function getObjectName(object) {
   return match ? `Object ${match[1].padStart(2, "0")}` : "Object";
 }
 
+function getTileHeight(col, row) {
+  return plane.elevations.find((tile) => tile.col === col && tile.row === row)?.height ?? 0;
+}
+
+function getPlatformTop(platform) {
+  return getTileHeight(platform.col, platform.row) + platform.airLevel + platform.thickness / 8;
+}
+
+function getObjectSupportHeight(object) {
+  const platform = plane.platforms.find((item) => item.id === object.supportPlatformId
+    && item.col === object.col && item.row === object.row);
+  return platform ? getPlatformTop(platform) : getTileHeight(object.col, object.row);
+}
+
+function isObjectClearAtSupport(object, col, row, supportHeight) {
+  const objectTop = supportHeight + (object.thickness ?? 4);
+  return !plane.platforms.some((platform) => {
+    if (platform.col !== col || platform.row !== row) return false;
+    const bottom = getTileHeight(col, row) + platform.airLevel;
+    return bottom < objectTop && supportHeight < getPlatformTop(platform);
+  });
+}
+
+function getObjectSupportCandidates(object, col, row) {
+  const candidates = [{ height: getTileHeight(col, row), platformId: null }];
+  for (const platform of plane.platforms) {
+    if (platform.col === col && platform.row === row) {
+      candidates.push({ height: getPlatformTop(platform), platformId: platform.id });
+    }
+  }
+  return candidates.filter(({ height }) => isObjectClearAtSupport(object, col, row, height))
+    .sort((a, b) => b.height - a.height);
+}
+
 function updateCameraFollow(object = getActiveObject()) {
   if (!plane.cameraFollowMode || !object) return;
   const position = gridToScreen(object.col, object.row);
-  const groundSupport = plane.elevations.find((tile) => tile.col === object.col && tile.row === object.row)?.height ?? 0;
-  const tileHeight = activeJump?.objectId === object.id ? activeJump.airborneSupport : groundSupport;
+  const tileHeight = activeJump?.objectId === object.id ? activeJump.airborneSupport : getObjectSupportHeight(object);
   plane.camera.offsetX = -position.x * plane.camera.zoom;
   plane.camera.offsetY = -(position.y - tileHeight * elevationStep) * plane.camera.zoom;
 }
 
 function getJumpLift(object) {
-  const groundSupport = plane.elevations.find((tile) => tile.col === object.col && tile.row === object.row)?.height ?? 0;
   if (!activeJump || activeJump.objectId !== object.id) return 0;
-  return Math.max(0, activeJump.airborneSupport - groundSupport);
+  return Math.max(0, activeJump.airborneSupport - getObjectSupportHeight(object));
 }
 
 function getObjectTileHeight(object, col, row) {
   if (activeJump?.objectId === object.id && col === object.col && row === object.row) {
     return activeJump.airborneSupport;
   }
-  return plane.elevations.find((tile) => tile.col === col && tile.row === row)?.height ?? 0;
+  if (col === object.col && row === object.row) return getObjectSupportHeight(object);
+  return getTileHeight(col, row);
 }
 
 function startJump() {
@@ -149,7 +194,7 @@ function startJump() {
   if (!object || object.type !== "actor" || activeJump) return;
   activeJump = {
     objectId: object.id,
-    airborneSupport: (plane.elevations.find((tile) => tile.col === object.col && tile.row === object.row)?.height ?? 0) + 3,
+    airborneSupport: getObjectSupportHeight(object) + 3,
     timeoutId: window.setTimeout(() => {
       activeJump = null;
       updateCameraFollow(object);
@@ -173,14 +218,18 @@ function moveActiveObject(deltaCol, deltaRow) {
   const row = object.row + deltaRow;
   const center = (plane.gridSize - 1) / 2;
   if (Math.abs(col) > center || Math.abs(row) > center) return false;
-  if (plane.platforms.some((platform) => platform.col === col && platform.row === row)) return false;
   if (object.collision !== false && plane.objects.some((other) => (
     other.id !== object.id && other.collision !== false && other.col === col && other.row === row
   ))) return false;
 
-  const getHeight = (x, y) => plane.elevations.find((tile) => tile.col === x && tile.row === y)?.height ?? 0;
-  const currentSupport = getHeight(object.col, object.row);
-  const destinationSupport = getHeight(col, row);
+  const currentSupport = getObjectSupportHeight(object);
+  const support = getObjectSupportCandidates(object, col, row).find((candidate) => (
+    activeJump?.objectId === object.id
+      ? candidate.height <= activeJump.airborneSupport
+      : Math.abs(candidate.height - currentSupport) <= 2
+  ));
+  if (!support) return false;
+  const destinationSupport = support.height;
   if (activeJump?.objectId === object.id) {
     if (destinationSupport > activeJump.airborneSupport) return false;
   } else if (Math.abs(destinationSupport - currentSupport) > 2) {
@@ -188,6 +237,7 @@ function moveActiveObject(deltaCol, deltaRow) {
   }
   object.col = col;
   object.row = row;
+  object.supportPlatformId = support.platformId;
   updateCameraFollow(object);
   render();
   return true;
@@ -253,13 +303,12 @@ function render() {
   }
   for (const object of plane.objects) {
     const definition = getObjectDefinition(object);
-    const height = getTileHeight(object.col, object.row);
-    const jumpLift = getJumpLift(object);
-    if (isTileInBounds({ ...object, height: height + (object.thickness ?? definition.heightLevels) + jumpLift }, bounds)) {
-      events.push({ kind: "object", item: object, definition, layer: 1 });
+    const supportHeight = getObjectTileHeight(object, object.col, object.row);
+    if (isTileInBounds({ ...object, height: supportHeight + (object.thickness ?? definition.heightLevels) }, bounds)) {
+      events.push({ kind: "object", item: object, definition, supportHeight, layer: 1 });
     }
   }
-  events.sort((a, b) => comparePainterOrder(a.item, b.item) || a.layer - b.layer);
+  events.sort(compareRenderEvents);
 
   for (const event of events) {
     if (event.kind === "tile") {

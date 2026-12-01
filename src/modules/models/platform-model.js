@@ -21,9 +21,34 @@ export function createPlatformModel() {
         - (a.airLevel + a.thickness / DEFAULT_PLATFORM_THICKNESS_PX))[0] ?? null;
   }
 
+  function setAirLevels(updates) {
+    if (!Array.isArray(updates)) return false;
+    const nextLevels = new Map();
+    for (const update of updates) {
+      const platform = platforms.get(update?.id);
+      if (!platform || !Number.isInteger(update.airLevel) || update.airLevel < 0 || update.airLevel > 255) return false;
+      nextLevels.set(platform.id, update.airLevel);
+    }
+    const items = [...platforms.values()];
+    for (let index = 0; index < items.length; index += 1) {
+      const a = items[index];
+      const aBottom = nextLevels.get(a.id) ?? a.airLevel;
+      const aTop = aBottom + a.thickness / DEFAULT_PLATFORM_THICKNESS_PX;
+      for (let otherIndex = index + 1; otherIndex < items.length; otherIndex += 1) {
+        const b = items[otherIndex];
+        if (a.col !== b.col || a.row !== b.row) continue;
+        const bBottom = nextLevels.get(b.id) ?? b.airLevel;
+        const bTop = bBottom + b.thickness / DEFAULT_PLATFORM_THICKNESS_PX;
+        if (aBottom < bTop && bBottom < aTop) return false;
+      }
+    }
+    for (const [id, airLevel] of nextLevels) platforms.get(id).airLevel = airLevel;
+    return true;
+  }
+
   function store(platform) {
     const thickness = platform?.thickness ?? DEFAULT_PLATFORM_THICKNESS_PX;
-    const airLevel = platform?.airLevel ?? 1;
+    const airLevel = platform?.airLevel ?? 0;
     if (!platform || typeof platform.id !== "string"
       || !Number.isInteger(platform.col) || !Number.isInteger(platform.row)
       || !Number.isInteger(thickness) || thickness < DEFAULT_PLATFORM_THICKNESS_PX
@@ -38,9 +63,26 @@ export function createPlatformModel() {
   }
 
   return {
-    addAt(col, row, thickness = DEFAULT_PLATFORM_THICKNESS_PX, airLevel = 1) {
-      const platform = { id: `platform-${nextId++}`, col, row, thickness, airLevel };
-      return store(platform) ? platforms.get(platform.id) : null;
+    addAt(col, row, thickness = DEFAULT_PLATFORM_THICKNESS_PX, airLevel, minimumAirLevel = 0) {
+      const id = `platform-${nextId++}`;
+      if (airLevel !== undefined) {
+        const platform = { id, col, row, thickness, airLevel };
+        return store(platform) ? platforms.get(id) : null;
+      }
+      const candidates = [];
+      for (let candidateAirLevel = minimumAirLevel; candidateAirLevel <= 255; candidateAirLevel += 1) {
+        const platform = { id, col, row, thickness, airLevel: candidateAirLevel };
+        if (!overlapsAt(platform, col, row, candidateAirLevel, thickness)) candidates.push(candidateAirLevel);
+      }
+      if (candidates.length === 0) return null;
+      const thicknessLevels = thickness / DEFAULT_PLATFORM_THICKNESS_PX;
+      const adjacentCandidate = candidates.find((candidate) => [...platforms.values()].some((other) => (
+        other.col === col && other.row === row
+        && (other.airLevel === candidate + thicknessLevels
+          || other.airLevel + other.thickness / DEFAULT_PLATFORM_THICKNESS_PX === candidate)
+      )));
+      const platform = { id, col, row, thickness, airLevel: adjacentCandidate ?? candidates[0] };
+      return store(platform) ? platforms.get(id) : null;
     },
     restore: store,
     remove(id) {
@@ -49,13 +91,16 @@ export function createPlatformModel() {
       platforms.delete(id);
       return platform;
     },
-    move(id, col, row) {
+    move(id, col, row, airLevel) {
       const platform = platforms.get(id);
       if (!platform || !Number.isInteger(col) || !Number.isInteger(row)
-        || (platform.col === col && platform.row === row)
-        || overlapsAt(platform, col, row)) return false;
+        || (platform.col === col && platform.row === row && (airLevel === undefined || platform.airLevel === airLevel))) return false;
+      const nextAirLevel = airLevel ?? platform.airLevel;
+      if (!Number.isInteger(nextAirLevel) || nextAirLevel < 0 || nextAirLevel > 255
+        || overlapsAt(platform, col, row, nextAirLevel)) return false;
       platform.col = col;
       platform.row = row;
+      platform.airLevel = nextAirLevel;
       return true;
     },
     getAt,
@@ -76,6 +121,7 @@ export function createPlatformModel() {
       platform.airLevel = airLevel;
       return true;
     },
+    setAirLevels,
     hasAt(col, row) { return getAt(col, row) !== null; },
     getPlatforms() { return [...platforms.values()]; },
     clear() { platforms.clear(); },
