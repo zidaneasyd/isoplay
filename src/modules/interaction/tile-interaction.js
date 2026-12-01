@@ -229,6 +229,7 @@ export function attachTileInteraction(canvas, {
     pointerdown(event) {
       pointer = canvasPoint(event);
       updateHover();
+      if (getPointerMode() === "platform") return;
       if (!getMultiSelect() && event.button === 0 && !event.shiftKey) {
         const object = objectAtPointer();
         onObjectSelect(object);

@@ -6,7 +6,6 @@ import {
   createBoardGeometry,
   drawBoard,
   drawGrid,
-  drawTileOutline,
   drawTileColumn,
   drawTiles,
   countVisibleGridTiles,
@@ -39,6 +38,7 @@ const sizeValue = document.getElementById("grid-size-value");
 const axisModeDropdown = document.getElementById("axis-mode");
 const gridInput = document.getElementById("show-grid");
 const tileToolButton = document.getElementById("tile-tool");
+const platformToolButton = document.getElementById("platform-tool");
 const objectToolButton = document.getElementById("object-tool");
 const sandboxModeInput = document.getElementById("sandbox-mode");
 const resetCameraButton = document.getElementById("reset-camera");
@@ -62,6 +62,9 @@ const objectsList = document.getElementById("objectsList");
 const objectDetails = document.getElementById("object-details");
 const objectCount = document.getElementById("object-count");
 const objectTypeDropdown = document.getElementById("object-type");
+const objectThicknessValue = document.getElementById("object-thickness-value");
+const objectThicknessDec = document.getElementById("object-thickness-dec");
+const objectThicknessInc = document.getElementById("object-thickness-inc");
 const cameraModeDropdown = document.getElementById("camera-mode");
 let activeObjectId = null;
 let activeTool = "neutral";
@@ -85,7 +88,7 @@ function syncObjectDetails(object) {
     ["Type", object.type === "actor" ? "Actor" : "Default"],
     ["Coordinates", `(${object.col}, ${object.row})`],
     ["Support level", String(getTileHeightAt(object.col, object.row))],
-    ["Height", `${definition?.heightLevels ?? 0} levels`],
+    ["Thickness level", String(object.thickness ?? definition?.heightLevels ?? 0)],
   ];
   for (const [label, value] of rows) {
     const row = document.createElement("div");
@@ -112,6 +115,9 @@ function syncObjectsPanel() {
     empty.className = "objects-empty";
     empty.textContent = "Belum ada objek";
     objectsList.append(empty);
+    if (objectThicknessValue) objectThicknessValue.textContent = "4";
+    if (objectThicknessDec) objectThicknessDec.disabled = true;
+    if (objectThicknessInc) objectThicknessInc.disabled = true;
     syncObjectDetails(null);
     syncObjectTypeDropdown(null);
     return;
@@ -126,6 +132,9 @@ function syncObjectsPanel() {
     objectsList.append(item);
   });
   const active = objects.find((object) => object.id === activeObjectId);
+  if (objectThicknessValue) objectThicknessValue.textContent = String(active?.thickness ?? 4);
+  if (objectThicknessDec) objectThicknessDec.disabled = !active || active.thickness <= 1;
+  if (objectThicknessInc) objectThicknessInc.disabled = !active || active.thickness >= 255;
   syncObjectTypeDropdown(active);
   syncObjectDetails(active);
 }
@@ -189,6 +198,18 @@ objectTypeDropdown?.addEventListener("click", (event) => {
   syncObjectsPanel();
   requestRender();
 });
+function changeActiveObjectThickness(delta) {
+  const object = objectModel.getObjects().find((candidate) => candidate.id === activeObjectId);
+  if (!object) return;
+  const before = object.thickness ?? 4;
+  const after = Math.max(1, Math.min(255, before + delta));
+  if (after === before || !objectModel.setThickness(object.id, after)) return;
+  recordCommand({ type: "object-thickness", objectId: object.id, before, after });
+  syncObjectsPanel();
+  requestRender();
+}
+objectThicknessDec?.addEventListener("click", () => changeActiveObjectThickness(-1));
+objectThicknessInc?.addEventListener("click", () => changeActiveObjectThickness(1));
 document.querySelectorAll?.(".expand-btn")?.forEach((button) => button.addEventListener("click", () => {
   const target = document.getElementById(button.dataset.target);
   if (!target) return;
@@ -366,6 +387,10 @@ function applyHistoryCommand(command, reverse) {
     objectModel.setType(command.objectId, reverse ? command.before : command.after);
     syncObjectsPanel();
 
+  } else if (command.type === "object-thickness") {
+    objectModel.setThickness(command.objectId, reverse ? command.before : command.after);
+    syncObjectsPanel();
+
   }
   applyingHistory = false;
   cachedGridSize = null;
@@ -412,14 +437,17 @@ const interaction = attachTileInteraction(canvas, {
 });
 
 function updateSelectionMode(tool = activeTool) {
-  activeTool = ["tile", "object", "neutral"].includes(tool) ? tool : "neutral";
+  activeTool = ["tile", "platform", "object", "neutral"].includes(tool) ? tool : "neutral";
   const tileActive = activeTool === "tile";
+  const platformActive = activeTool === "platform";
   const objectActive = activeTool === "object";
   tileToolButton?.classList.toggle("is-active", tileActive);
   tileToolButton?.setAttribute("aria-pressed", String(tileActive));
+  platformToolButton?.classList.toggle("is-active", platformActive);
+  platformToolButton?.setAttribute("aria-pressed", String(platformActive));
   objectToolButton?.classList.toggle("is-active", objectActive);
   objectToolButton?.setAttribute("aria-pressed", String(objectActive));
-  canvas.style.cursor = tileActive ? "crosshair" : "";
+  canvas.style.cursor = tileActive || platformActive ? "crosshair" : "";
   if (activeTool !== "tile") {
     selection.clear();
     panel.showActive(selection.getTiles());
@@ -525,6 +553,14 @@ function changeSelectedElevation(delta) {
 
 document.getElementById("elevation-dec")?.addEventListener("click", () => changeSelectedElevation(-1));
 document.getElementById("elevation-inc")?.addEventListener("click", () => changeSelectedElevation(1));
+document.querySelectorAll?.(".stepper:not(#size-stepper)")?.forEach((stepper) => {
+  stepper.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const buttons = stepper.querySelectorAll(".stepper-btn");
+    const button = buttons[event.deltaY < 0 ? buttons.length - 1 : 0];
+    if (button && !button.disabled) button.click();
+  }, { passive: false });
+});
 updateElevationReadout();
 
 document.getElementById("save-json")?.addEventListener("click", () => {
@@ -548,8 +584,8 @@ document.getElementById("save-json")?.addEventListener("click", () => {
     elevationStepPx: elevationStep,
     axisOrientation: planeOrientation,
     tiles,
-    objects: objectModel.getObjects().map(({ id, definitionId, type, col, row }) => ({
-      id, definitionId, type, col, row,
+    objects: objectModel.getObjects().map(({ id, definitionId, type, thickness, col, row }) => ({
+      id, definitionId, type, thickness, col, row,
     })),
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -597,6 +633,7 @@ importJsonFile?.addEventListener("change", async () => {
       id: object?.id,
       definitionId: object?.definitionId,
       type: object?.type ?? "default",
+      thickness: object?.thickness ?? 4,
       col: object?.col,
       row: object?.row,
     }));
@@ -606,6 +643,7 @@ importJsonFile?.addEventListener("change", async () => {
       const cell = `${object.col},${object.row}`;
       if (typeof object.id !== "string" || object.id.length === 0 || objectIds.has(object.id)
         || object.definitionId !== "cube" || !["default", "actor"].includes(object.type)
+        || !Number.isInteger(object.thickness) || object.thickness < 1 || object.thickness > 255
         || !Number.isInteger(object.col) || !Number.isInteger(object.row)
         || Math.abs(object.col) > center || Math.abs(object.row) > center || objectCells.has(cell)) {
         throw new Error("Data objek tidak valid");
@@ -641,6 +679,7 @@ importJsonFile?.addEventListener("change", async () => {
 });
 
 tileToolButton?.addEventListener("click", () => updateSelectionMode(activeTool === "tile" ? "neutral" : "tile"));
+platformToolButton?.addEventListener("click", () => updateSelectionMode(activeTool === "platform" ? "neutral" : "platform"));
 objectToolButton?.addEventListener("click", () => updateSelectionMode(activeTool === "object" ? "neutral" : "object"));
 updateSelectionMode("neutral");
 
@@ -703,8 +742,8 @@ function openSandboxPage() {
       version: 1,
       gridSize,
       elevations,
-      objects: objectModel.getObjects().map(({ id, definitionId, type, col, row }) => ({
-        id, definitionId, type, col, row,
+      objects: objectModel.getObjects().map(({ id, definitionId, type, thickness, col, row }) => ({
+        id, definitionId, type, thickness, col, row,
       })),
       showGrid: inspector.getShowGrid(),
       planeOrientation,
@@ -769,12 +808,12 @@ function drawRaisedScene(
     const definition = objectModel.getDefinition(object.definitionId, object.type);
     if (!definition) continue;
     const tileHeight = getObjectTileHeight(object, object.col, object.row);
-    if (!isTileInBounds({ ...object, height: tileHeight + definition.heightLevels }, bounds)) continue;
+    if (!isTileInBounds({ ...object, height: tileHeight + (object.thickness ?? definition.heightLevels) }, bounds)) continue;
     events.push({
       kind: "object",
       item: object,
       definition,
-      layer: activeTool === "tile" ? 3 : 1,
+      layer: 4,
     });
   }
   const overlays = [];
@@ -802,10 +841,14 @@ function drawRaisedScene(
     });
   }
   if (hoveredTile) {
+    const hoverStyle = activeTool === "platform"
+      ? { fillColor: "rgba(255, 255, 255, 0.16)", strokeColor: "rgba(255, 255, 255, 0.78)" }
+      : activeTool === "object"
+        ? { fillColor: "rgba(96, 165, 250, 0.16)", strokeColor: "rgba(96, 165, 250, 0.82)" }
+        : { fillColor: "rgba(255, 166, 77, 0.18)", strokeColor: "rgba(255, 166, 77, 0.82)" };
     overlays.push({
       tile: hoveredTile,
-      fillColor: "rgba(189, 121, 82, 0.5)",
-      strokeColor: "rgba(255, 184, 138, 0.5)",
+      ...hoverStyle,
     });
   }
   for (const overlay of overlays) {
@@ -821,6 +864,7 @@ function drawRaisedScene(
     getTileHeight: getTileHeightAt,
   };
   let batchStyle = null;
+  const objectEvents = [];
   const flushOverlays = () => {
     if (batchStyle === null) return;
     context.fillStyle = batchStyle.fillColor;
@@ -837,12 +881,7 @@ function drawRaisedScene(
       continue;
     }
     if (event.kind === "object") {
-      flushOverlays();
-      const drawObject = activeTool === "tile" ? drawCubeObjectWireframe : drawCubeObject;
-      drawObject(context, width, height, event.item, event.definition, {
-        getTileHeight: (col, row) => getObjectTileHeight(event.item, col, row),
-        strokeWidth: strokeScale,
-      });
+      objectEvents.push(event);
       continue;
     }
     const overlay = event.overlay;
@@ -864,6 +903,13 @@ function drawRaisedScene(
     }
   }
   flushOverlays();
+  for (const event of objectEvents) {
+    const drawObject = activeTool === "tile" ? drawCubeObjectWireframe : drawCubeObject;
+    drawObject(context, width, height, event.item, event.definition, {
+      getTileHeight: (col, row) => getObjectTileHeight(event.item, col, row),
+      strokeWidth: strokeScale,
+    });
+  }
   return rendered;
 }
 
@@ -970,7 +1016,7 @@ function renderFrame(dt) {
     elevatedTiles,
     objects,
     selection.values(),
-    activeTool === "tile" && !hoveredTileIsSelected ? hoveredTile : null,
+    ["tile", "platform", "object"].includes(activeTool) ? hoveredTile : null,
     visibleBounds,
     strokeScale,
     showGrid
@@ -981,7 +1027,7 @@ function renderFrame(dt) {
   if (activeObject && activeDefinition
     && isTileInBounds({
       ...activeObject,
-      height: getObjectTileHeight(activeObject, activeObject.col, activeObject.row) + activeDefinition.heightLevels,
+      height: getObjectTileHeight(activeObject, activeObject.col, activeObject.row) + (activeObject.thickness ?? activeDefinition.heightLevels),
     }, visibleBounds)) {
     drawCubeObjectSelection(context, width, height, activeObject, activeDefinition, {
       getTileHeight: (col, row) => getObjectTileHeight(activeObject, col, row),
@@ -989,18 +1035,6 @@ function renderFrame(dt) {
       name: getObjectDisplayName(activeObject),
       nameSize: 11 * strokeScale,
     });
-  }
-
-  if (activeTool === "object" && hoveredTile && isTileInBounds(hoveredTile, visibleBounds)) {
-    const position = gridToScreen(hoveredTile.col, hoveredTile.row);
-    drawTileOutline(
-      context,
-      width / 2 + position.x,
-      height / 2 + position.y - (hoveredTile.height ?? 0) * elevationStep,
-      "#60a5fa",
-      strokeScale
-    );
-    renderedTiles += 1;
   }
 
   context.restore();

@@ -71,6 +71,7 @@ export function createObjectModel() {
         id: allocateId(),
         definitionId: actorCubeDefinition.id,
         type: type === "actor" ? "actor" : "default",
+        thickness: 4,
         col,
         row,
       };
@@ -82,7 +83,8 @@ export function createObjectModel() {
       if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
         || object.definitionId !== actorCubeDefinition.id || objects.has(object.id)
         || hasAt(object.col, object.row)) return false;
-      const stored = { ...object, type: object.type === "actor" ? "actor" : "default" };
+      const thickness = Number.isInteger(object.thickness) ? Math.max(1, Math.min(255, object.thickness)) : 4;
+      const stored = { ...object, type: object.type === "actor" ? "actor" : "default", thickness };
       reserveId(stored.id);
       objects.set(stored.id, stored);
       occupy(stored);
@@ -114,6 +116,12 @@ export function createObjectModel() {
       const object = objects.get(id);
       if (!object || object.type === type) return false;
       object.type = type;
+      return true;
+    },
+    setThickness(id, thickness) {
+      const object = objects.get(id);
+      if (!object || !Number.isInteger(thickness) || thickness < 1 || thickness > 255 || object.thickness === thickness) return false;
+      object.thickness = thickness;
       return true;
     },
     clear() {

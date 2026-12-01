@@ -33,7 +33,7 @@ function getObjectDefinition(object) {
 let plane = {
   gridSize: 9,
   elevations: [],
-  objects: [{ id: "object-1", definitionId: "cube", type: "default", col: 0, row: 0 }],
+  objects: [{ id: "object-1", definitionId: "cube", type: "default", thickness: 4, col: 0, row: 0 }],
   activeObjectId: "object-1",
   showGrid: true,
   planeOrientation: 0,
@@ -60,12 +60,13 @@ function applyPlaneSnapshot(snapshot) {
     : [];
   const objects = Array.isArray(snapshot.objects)
     ? snapshot.objects.filter((object) => object.definitionId === "cube" && validCell(object, gridSize))
-      .map(({ id, definitionId, type, col, row }) => ({
-        id, definitionId, type: type === "actor" ? "actor" : "default", col, row,
+      .map(({ id, definitionId, type, thickness, col, row }) => ({
+        id, definitionId, type: type === "actor" ? "actor" : "default",
+        thickness: Number.isInteger(thickness) ? Math.max(1, Math.min(255, thickness)) : 4, col, row,
       }))
     : [];
   if (objects.length === 0) {
-    objects.push({ id: "object-1", definitionId: "cube", type: "default", col: 0, row: 0 });
+    objects.push({ id: "object-1", definitionId: "cube", type: "default", thickness: 4, col: 0, row: 0 });
   }
   const camera = snapshot.camera ?? {};
   const zoom = Number.isFinite(camera.zoom) ? Math.min(4, Math.max(.25, camera.zoom)) : 1;
@@ -225,7 +226,7 @@ function render() {
     const definition = getObjectDefinition(object);
     const height = getTileHeight(object.col, object.row);
     const jumpLift = getJumpLift(object);
-    if (isTileInBounds({ ...object, height: height + definition.heightLevels + jumpLift }, bounds)) {
+    if (isTileInBounds({ ...object, height: height + (object.thickness ?? definition.heightLevels) + jumpLift }, bounds)) {
       events.push({ kind: "object", item: object, definition, layer: 1 });
     }
   }
