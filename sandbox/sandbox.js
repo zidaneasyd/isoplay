@@ -173,6 +173,7 @@ function moveActiveObject(deltaCol, deltaRow) {
   const row = object.row + deltaRow;
   const center = (plane.gridSize - 1) / 2;
   if (Math.abs(col) > center || Math.abs(row) > center) return false;
+  if (plane.platforms.some((platform) => platform.col === col && platform.row === row)) return false;
   if (object.collision !== false && plane.objects.some((other) => (
     other.id !== object.id && other.collision !== false && other.col === col && other.row === row
   ))) return false;

@@ -27,7 +27,7 @@ import {
   drawCubeObjectSelection,
   isPointOnCubeObject,
 } from "../rendering/object-renderer.js?v=object-wireframe-2";
-import { attachTileInteraction, getTileAtPoint } from "../interaction/tile-interaction.js?v=platform-hit-test-1";
+import { attachTileInteraction, getTileAtPoint } from "../interaction/tile-interaction.js?v=platform-stacking-1";
 import { createTileInfoPanel } from "../controls/tile-info-panel.js";
 import { createSandbox } from "../models/sandbox.js";
 import { attachInspectorControls } from "../controls/ui-controls.js";
@@ -334,10 +334,11 @@ function getTileHeightAt(col, row) {
 }
 function getPlatformTopHeightAt(col, row) {
   const terrainHeight = getTileHeightAt(col, row);
-  const platform = platformModel.getAt(col, row);
-  return platform
-    ? terrainHeight + platform.airLevel + platform.thickness / elevationStep
-    : terrainHeight;
+  return platformModel.getPlatforms()
+    .filter((platform) => platform.col === col && platform.row === row)
+    .reduce((highest, platform) => Math.max(
+      highest, terrainHeight + platform.airLevel + platform.thickness / elevationStep
+    ), terrainHeight);
 }
 const panel = createTileInfoPanel(
   document.getElementById("hover-coordinates"),
@@ -397,7 +398,8 @@ function getPlatformAtPoint(point, width, height) {
     point, width, height, inspector.getGridSize(), getTileHeightAt, maxHeight
   );
   const candidates = platformModel.getPlatforms()
-    .sort((a, b) => comparePainterOrder(a, b)).reverse();
+    .sort((a, b) => comparePainterOrder(a, b)
+      || (a.airLevel + a.thickness / elevationStep) - (b.airLevel + b.thickness / elevationStep)).reverse();
   for (const platform of candidates) {
     if (!isPointOnPlatform(point, width, height, platform)) continue;
     if (hitTile && comparePainterOrder(hitTile, platform) > 0) continue;
@@ -492,6 +494,10 @@ function rotateHistoryCoordinates(direction) {
       command.to = remap(command.to);
     }
     else if (command.type === "platform-add") command.platform = remap(command.platform);
+    else if (command.type === "platform-move") {
+      command.from = remap(command.from);
+      command.to = remap(command.to);
+    }
     if (command.type === "resize" && command.removedObjects) {
       command.removedObjects = command.removedObjects.map(remap);
     }
@@ -539,6 +545,11 @@ function applyHistoryCommand(command, reverse) {
     else if (command.property === "airLevel") platformModel.setAirLevel(command.platformId, value);
     syncObjectsPanel();
 
+  } else if (command.type === "platform-move") {
+    const destination = reverse ? command.from : command.to;
+    platformModel.move(command.platformId, destination.col, destination.row);
+    syncObjectsPanel();
+
   } else if (command.type === "object-move") {
     const destination = reverse ? command.from : command.to;
     objectModel.move(command.objectId, destination.col, destination.row);
@@ -584,7 +595,7 @@ const interaction = attachTileInteraction(canvas, {
   onObjectSelect: setActiveObject,
   onPlatformSelect: setActivePlatform,
   onEmptyObjectClick(tile) {
-    if (!tile) return;
+    if (!tile || platformModel.hasAt(tile.col, tile.row)) return;
     const object = objectModel.addCubeAt(tile.col, tile.row, newObjectType);
     if (!object) return;
     object.creationOrder = nextCreationOrder++;
@@ -595,7 +606,7 @@ const interaction = attachTileInteraction(canvas, {
     requestRender();
   },
   onPlatformPlace(tile) {
-    if (!tile) return;
+    if (!tile || objectModel.hasAt(tile.col, tile.row) || getTileHeightAt(tile.col, tile.row) > 0) return;
     const platform = platformModel.addAt(tile.col, tile.row, DEFAULT_PLATFORM_THICKNESS_PX);
     if (!platform) return;
     platform.creationOrder = nextCreationOrder++;
@@ -655,6 +666,7 @@ function moveActiveObject(deltaCol, deltaRow) {
   const row = object.row + deltaRow;
   const center = (inspector.getGridSize() - 1) / 2;
   if (Math.abs(col) > center || Math.abs(row) > center) return false;
+  if (platformModel.hasAt(col, row)) return false;
   const currentSupportLevel = getTileHeightAt(object.col, object.row);
   const supportLevel = getTileHeightAt(col, row);
   if (activeJump?.objectId === object.id) {
@@ -665,6 +677,25 @@ function moveActiveObject(deltaCol, deltaRow) {
   const from = { col: object.col, row: object.row };
   if (!objectModel.move(object.id, col, row)) return false;
   recordCommand({ type: "object-move", objectId: object.id, from, to: { col, row } });
+  syncObjectsPanel();
+  interaction.refreshHover();
+  requestRender();
+  return true;
+}
+
+function moveActivePlatform(deltaCol, deltaRow) {
+  if (!activePlatformId) return false;
+  const platform = platformModel.getPlatforms().find((candidate) => candidate.id === activePlatformId);
+  if (!platform) return false;
+  const col = platform.col + deltaCol;
+  const row = platform.row + deltaRow;
+  const center = (inspector.getGridSize() - 1) / 2;
+  if (Math.abs(col) > center || Math.abs(row) > center
+    || objectModel.hasAt(col, row)
+    || getTileHeightAt(col, row) > 0) return false;
+  const from = { col: platform.col, row: platform.row };
+  if (!platformModel.move(platform.id, col, row)) return false;
+  recordCommand({ type: "platform-move", platformId: platform.id, from, to: { col, row } });
   syncObjectsPanel();
   interaction.refreshHover();
   requestRender();
@@ -832,11 +863,16 @@ importJsonFile?.addEventListener("change", async () => {
         || platform.thickness > 255 * DEFAULT_PLATFORM_THICKNESS_PX
         || platform.thickness % DEFAULT_PLATFORM_THICKNESS_PX !== 0
         || !Number.isInteger(platform.airLevel) || platform.airLevel < 0 || platform.airLevel > 255
-        || (platform.creationOrder !== undefined && (!Number.isSafeInteger(platform.creationOrder) || platform.creationOrder < 1))
-        || platformCells.has(cell)) {
+        || (platform.creationOrder !== undefined && (!Number.isSafeInteger(platform.creationOrder) || platform.creationOrder < 1))) {
         throw new Error("Data platform tidak valid");
       }
+      const bottom = platform.airLevel;
+      const top = bottom + platform.thickness / DEFAULT_PLATFORM_THICKNESS_PX;
+      if (nextPlatforms.some((other) => other !== platform && other.col === platform.col && other.row === platform.row
+        && bottom < other.airLevel + other.thickness / DEFAULT_PLATFORM_THICKNESS_PX
+        && other.airLevel < top)) throw new Error("Data platform saling bertumpang tindih");
       platformIds.add(platform.id);
+      // Object/platform collision remains tile-based, regardless of platform height.
       platformCells.add(cell);
     }
     const nextObjects = (data.objects ?? []).map((object) => ({
@@ -859,7 +895,8 @@ importJsonFile?.addEventListener("change", async () => {
         || typeof object.collision !== "boolean"
         || (object.creationOrder !== undefined && (!Number.isSafeInteger(object.creationOrder) || object.creationOrder < 1))
         || !Number.isInteger(object.col) || !Number.isInteger(object.row)
-        || Math.abs(object.col) > center || Math.abs(object.row) > center) {
+        || Math.abs(object.col) > center || Math.abs(object.row) > center
+        || platformCells.has(cell)) {
         throw new Error("Data objek tidak valid");
       }
       if (object.collision && objectCells.get(cell) === true) {
@@ -1104,7 +1141,22 @@ function drawRaisedScene(
   for (const overlay of overlays) {
     events.push({ kind: "overlay", item: overlay.tile, overlay, layer: overlay.layer ?? 2 });
   }
-  events.sort((a, b) => comparePainterOrder(a.item, b.item) || a.layer - b.layer);
+  events.sort((a, b) => comparePainterOrder(a.item, b.item)
+    || a.layer - b.layer
+    || (a.kind === "platform" && b.kind === "platform"
+      ? a.item.airLevel - b.item.airLevel
+      : 0));
+  if (activePlatformId) {
+    const activePlatform = platforms.find((platform) => platform.id === activePlatformId);
+    if (activePlatform) events.push({
+      kind: "platform-marker",
+      item: { col: activePlatform.col, row: activePlatform.row },
+      layer: 3,
+    });
+    events.sort((a, b) => comparePainterOrder(a.item, b.item)
+      || a.layer - b.layer
+      || (a.kind === "platform" && b.kind === "platform" ? a.item.airLevel - b.item.airLevel : 0));
+  }
 
   let rendered = 0;
   const columnStyle = {
@@ -1135,6 +1187,15 @@ function drawRaisedScene(
         getTileHeight: () => event.supportHeight,
         strokeWidth: strokeScale,
       });
+      continue;
+    }
+    if (event.kind === "platform-marker") {
+      const position = gridToScreen(event.item.col, event.item.row);
+      context.beginPath();
+      context.arc(width / 2 + position.x, height / 2 + position.y
+        - getTileHeightAt(event.item.col, event.item.row) * elevationStep, strokeScale, 0, Math.PI * 2);
+      context.fillStyle = "#3b82f6";
+      context.fill();
       continue;
     }
     if (event.kind === "object") {
@@ -1393,6 +1454,20 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) startActiveJump();
     return;
+  }
+  if (activePlatformId && activeTool !== "tile"
+    && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    const movement = {
+      w: [-1, 0], ArrowUp: [-1, 0],
+      a: [0, 1], ArrowLeft: [0, 1],
+      s: [1, 0], ArrowDown: [1, 0],
+      d: [0, -1], ArrowRight: [0, -1],
+    }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    if (movement) {
+      event.preventDefault();
+      moveActivePlatform(movement[0], movement[1]);
+      return;
+    }
   }
   if (activeObjectId && activeTool !== "tile"
     && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
