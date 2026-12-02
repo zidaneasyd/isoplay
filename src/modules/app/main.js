@@ -20,6 +20,7 @@ import { createGridTiles } from "../models/grid-model.js";
 import { createElevationModel } from "../models/elevation-model.js?v=audit-1";
 import { createObjectModel } from "../models/object-model.js?platform-support-1";
 import { createPlatformModel, DEFAULT_PLATFORM_THICKNESS_PX } from "../models/platform-model.js?platform-support-1";
+import { getJumpAirborneSupport } from "../models/jump-model.js";
 import { createSelectionModel } from "../models/selection-model.js";
 import {
   drawCubeObject,
@@ -83,7 +84,7 @@ let activeTool = "neutral";
 let cameraFollowMode = false;
 let axisMode = "plane";
 let activeJump = null;
-let newObjectType = "default";
+let newObjectType = "actor";
 const platformDefinition = {
   heightLevels: 1,
   colors: { top: "#383838", right: "#303030", left: "#252525", outline: null },
@@ -808,9 +809,21 @@ function startActiveJump() {
   if (!activeObjectId || activeTool === "tile" || activeJump) return;
   const object = objectModel.getObjects().find((candidate) => candidate.id === activeObjectId);
   if (!object || object.type !== "actor") return;
+  // Lompatan tidak boleh menembus platform yang ada tepat di atas objek: batasi
+  // airborneSupport pada bagian bawah platform terdekat di atasnya (dikurangi tebal
+  // objek sendiri), dan batalkan lompatan jika memang tidak ada ruang untuk naik.
+  const supportHeight = getObjectSupportHeight(object);
+  const objectThickness = object.thickness ?? 4;
+  const terrainHeight = getTileHeightAt(object.col, object.row);
+  const overheadBottoms = platformModel.getPlatforms()
+    .filter((platform) => platform.col === object.col && platform.row === object.row)
+    .map((platform) => terrainHeight + platform.airLevel)
+    .filter((bottom) => bottom > supportHeight);
+  const airborneSupport = getJumpAirborneSupport(supportHeight, objectThickness, overheadBottoms);
+  if (airborneSupport === null) return;
   activeJump = {
     objectId: object.id,
-    airborneSupport: getObjectSupportHeight(object) + 3,
+    airborneSupport,
     timeoutId: window.setTimeout(() => {
       activeJump = null;
       requestRender();
@@ -1555,6 +1568,11 @@ sizeInput.addEventListener("input", () => {
   elevationModel.resize(nextSize);
 
   editorGridSize = nextSize;
+  // Tile/objek yang sedang di-hover bisa jadi berada di luar grid baru (atau tingginya
+  // berubah karena elevasi hantu dibuang). Tanpa ini, overlay hover lama tetap digambar
+  // di posisi/tinggi usang walau tile itu sudah tidak ada — konsisten dengan setiap
+  // operasi lain yang mengubah grid (import, rotate, reset camera) yang selalu me-refresh hover.
+  interaction.refreshHover();
   if (!applyingHistory) recordCommand({ type: "resize", beforeSize: previousSize, afterSize: nextSize, removedTiles, removedObjects, removedPlatforms });
 });
 document.addEventListener("keydown", (event) => {

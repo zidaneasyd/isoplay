@@ -12,6 +12,7 @@ import {
 } from "../src/modules/rendering/object-renderer.js?v=object-wireframe-1";
 import { createCamera } from "../src/modules/core/camera.js?v=camera-1";
 import { elevationStep, gridToScreen } from "../src/modules/core/isometric.js";
+import { getJumpAirborneSupport } from "../src/modules/models/jump-model.js";
 
 const canvas = document.getElementById("plane");
 const context = canvas.getContext("2d");
@@ -198,9 +199,8 @@ function startJump() {
     .filter((platform) => platform.col === object.col && platform.row === object.row)
     .map((platform) => getTileHeight(object.col, object.row) + platform.airLevel)
     .filter((bottom) => bottom > supportHeight);
-  const ceilingHeight = overheadPlatforms.length ? Math.min(...overheadPlatforms) - objectHeight : Infinity;
-  const airborneSupport = Math.min(supportHeight + 3, ceilingHeight);
-  if (airborneSupport <= supportHeight) return;
+  const airborneSupport = getJumpAirborneSupport(supportHeight, objectHeight, overheadPlatforms);
+  if (airborneSupport === null) return;
   activeJump = {
     objectId: object.id,
     airborneSupport,
