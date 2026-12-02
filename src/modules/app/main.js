@@ -20,6 +20,7 @@ import { createGridTiles } from "../models/grid-model.js";
 import { createElevationModel } from "../models/elevation-model.js?v=audit-1";
 import { createObjectModel } from "../models/object-model.js?platform-support-1";
 import { createPlatformModel, DEFAULT_PLATFORM_THICKNESS_PX } from "../models/platform-model.js?platform-support-1";
+import { getJumpAirborneSupport } from "../models/jump-model.js";
 import { createSelectionModel } from "../models/selection-model.js";
 import {
   drawCubeObject,
@@ -83,7 +84,7 @@ let activeTool = "neutral";
 let cameraFollowMode = false;
 let axisMode = "plane";
 let activeJump = null;
-let newObjectType = "default";
+let newObjectType = "actor";
 const platformDefinition = {
   heightLevels: 1,
   colors: { top: "#383838", right: "#303030", left: "#252525", outline: null },
@@ -818,9 +819,8 @@ function startActiveJump() {
     .filter((platform) => platform.col === object.col && platform.row === object.row)
     .map((platform) => terrainHeight + platform.airLevel)
     .filter((bottom) => bottom > supportHeight);
-  const ceilingHeight = overheadBottoms.length ? Math.min(...overheadBottoms) - objectThickness : Infinity;
-  const airborneSupport = Math.min(supportHeight + 3, ceilingHeight);
-  if (airborneSupport <= supportHeight) return;
+  const airborneSupport = getJumpAirborneSupport(supportHeight, objectThickness, overheadBottoms);
+  if (airborneSupport === null) return;
   activeJump = {
     objectId: object.id,
     airborneSupport,

@@ -78,6 +78,8 @@ async function loadApp({ gridSize = 9 } = {}) {
     canvas, "grid-size": slider, "grid-size-value": {}, "show-axes": element({ checked: true }),
     "show-grid": element({ checked: true }), "tile-tool": element(), "object-tool": element(),
     "platform-tool": element(),
+    "platform-thickness-inc": element(), "platform-thickness-dec": element(),
+    "platform-air-inc": element(), "platform-air-dec": element(),
     "sandbox-mode": element({ checked: false }), "hover-coordinates": {}, "active-coordinates": {},
     "elevation-inc": element(), "elevation-dec": element(), "elevation-value": { textContent: "" },
     "undo-action": element({ disabled: true }), "redo-action": element({ disabled: true }),
@@ -138,6 +140,19 @@ async function loadApp({ gridSize = 9 } = {}) {
     useTile() { elements["tile-tool"].fire("click"); },
     useObject() { elements["object-tool"].fire("click"); },
     usePlatform() { elements["platform-tool"].fire("click"); },
+    adjustPlatformAir(delta, times = 1) {
+      const button = elements[delta < 0 ? "platform-air-dec" : "platform-air-inc"];
+      for (let i = 0; i < times; i += 1) button.fire("click");
+    },
+    adjustPlatformThickness(delta, times = 1) {
+      const button = elements[delta < 0 ? "platform-thickness-dec" : "platform-thickness-inc"];
+      for (let i = 0; i < times; i += 1) button.fire("click");
+    },
+    setTileElevation(col, row, height) {
+      app.useTile();
+      app.click(col, row);
+      for (let level = 0; level < height; level += 1) elements["elevation-inc"].fire("click");
+    },
     setObjectType(type) {
       const option = type === "actor" ? actorTypeOption : defaultTypeOption;
       objectTypeDropdown.fire("click", { target: { closest: () => option }, stopPropagation() {} });
@@ -381,6 +396,41 @@ test("objek: lompatan tidak menembus platform yang menempel tepat di atas objek"
     app.startJump();
     assert.equal(app.pendingTimers.size, 0,
       "platform menempel tepat di batas atas objek (tanpa ruang) sehingga lompatan harus ditolak");
+  });
+});
+
+test("objek: ruang parsial di bawah platform membatasi tinggi lompatan", async () => {
+  for (const headroom of [1, 2, 3]) {
+    await withApp({}, async (app) => {
+      app.setObjectType("actor");
+      app.click(0, 0);
+      app.usePlatform();
+      app.click(0, 0); // air level awal 4, tepat di atas aktor setebal 4 level
+      app.adjustPlatformAir(1, headroom); // ruang kepala 1, 2, atau 3 level
+      app.setTileElevation(-1, 0, 3);
+      app.useObject();
+      app.click(0, 0);
+
+      app.startJump();
+      assert.equal(app.pendingTimers.size, 1, `ruang ${headroom} level tetap memungkinkan lompatan`);
+      app.keydown({ key: "w" }); // tujuan membutuhkan support level 3
+      const object = (await app.exportJson()).objects[0];
+      assert.equal(object.col, headroom === 3 ? -1 : 0,
+        `ruang ${headroom} level ${headroom === 3 ? "mencapai" : "tidak mencapai"} level 3`);
+    });
+  }
+});
+
+test("platform: kontrol air level dan thickness tersimpan di scene", async () => {
+  await withApp({}, async (app) => {
+    app.usePlatform();
+    app.click(1, 1);
+    app.adjustPlatformAir(1);
+    app.adjustPlatformThickness(1);
+
+    const [platform] = (await app.exportJson()).platforms;
+    assert.equal(platform.airLevel, 1);
+    assert.equal(platform.thickness, 16);
   });
 });
 
