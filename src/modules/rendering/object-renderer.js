@@ -76,6 +76,7 @@ export function drawCubeObject(context, width, height, object, definition, {
 export function drawCubeObjectWireframe(context, width, height, object, definition, {
   getTileHeight = () => 0,
   strokeWidth = 1,
+  strokeColor = "#60a5fa",
 } = {}) {
   if (!object || !definition) return false;
   const geometry = getCubeGeometry(width, height, object, definition, getTileHeight);

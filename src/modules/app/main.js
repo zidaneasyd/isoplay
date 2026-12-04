@@ -505,9 +505,9 @@ axisModeDropdown?.addEventListener("click", (event) => {
   const trigger = axisModeDropdown.querySelector(".dropdown-trigger");
   const option = event.target.closest?.(".dropdown-option");
   if (option) {
-    axisMode = ["plane", "world", "none"].includes(option.dataset.value)
+    axisMode = ["plane", "world", "inactive"].includes(option.dataset.value)
       ? option.dataset.value
-      : "none";
+      : "inactive";
     axisModeDropdown.querySelectorAll(".dropdown-option").forEach((item) => item.classList.toggle("is-selected", item === option));
     axisModeDropdown.querySelector(".dropdown-label").textContent = option.textContent;
     axisModeDropdown.classList.remove("is-open");
@@ -803,16 +803,40 @@ function moveActiveObject(deltaCol, deltaRow) {
   const center = (inspector.getGridSize() - 1) / 2;
   if (Math.abs(col) > center || Math.abs(row) > center) return false;
   const currentSupportLevel = getObjectSupportHeight(object);
+  const jumping = activeJump?.objectId === object.id;
   const support = getObjectSupportCandidates(col, row, object.thickness ?? 4, object)
-    .find((candidate) => candidate.objectId || (activeJump?.objectId === object.id
-      ? candidate.height <= activeJump.airborneSupport
-      : Math.abs(candidate.height - currentSupportLevel) <= 2));
+    .find((candidate) => {
+      if (candidate.objectId) {
+        // Actors must spend a jump to climb onto another actor, and their
+        // upward landing height is bounded by the same three-level jump limit.
+        return object.type !== "actor" || (jumping
+          && candidate.height <= currentSupportLevel + 3
+          && candidate.height <= activeJump.airborneSupport);
+      }
+      return jumping
+        ? candidate.height <= activeJump.airborneSupport
+        : Math.abs(candidate.height - currentSupportLevel) <= 2;
+    });
   if (!support) return false;
   const supportLevel = support.height;
   if (activeJump?.objectId === object.id) {
     if (supportLevel > activeJump.airborneSupport) return false;
   } else if (!support.objectId && Math.abs(supportLevel - currentSupportLevel) > 2) {
     return false;
+  }
+  if (jumping && object.type === "actor") {
+    const sweptTop = activeJump.airborneSupport + (object.thickness ?? 4);
+    const blockedByPlatform = platformModel.getPlatforms().some((platform) => {
+      if (platform.col !== col || platform.row !== row || platform.id === support.platformId) return false;
+      const bottom = getTileHeightAt(col, row) + platform.airLevel;
+      return bottom < sweptTop && supportLevel < getPlatformSurfaceHeight(platform);
+    });
+    const blockedByObject = objectModel.getObjects().some((other) => {
+      if (other.id === object.id || other.id === support.objectId
+        || other.col !== col || other.row !== row) return false;
+      return getObjectSupportHeight(other) < sweptTop && supportLevel < getObjectTopHeight(other);
+    });
+    if (blockedByPlatform || blockedByObject) return false;
   }
   const from = {
     col: object.col,
