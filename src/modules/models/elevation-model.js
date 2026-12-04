@@ -16,6 +16,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   let heights = new Uint8Array(size * size);
   let tilesByIndex = new Array(size * size);
   let elevatedTiles = [];
+  let tilesInPainterOrder = [];
   let tileRanks = new WeakMap();
   let maxHeight = 0;
   const counts = new Uint32Array(maxElevation + 1);
@@ -67,6 +68,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
   }
 
   function bindTiles(tiles) {
+    tilesInPainterOrder = [...tiles];
     tilesByIndex = new Array(size * size);
     elevatedTiles = [];
     tileRanks = new WeakMap();
@@ -88,6 +90,33 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
     getHeightAt(col, row) {
       const index = indexAt(col, row);
       return index < 0 ? 0 : heights[index];
+    },
+    getUniformHeight() {
+      for (let height = 0; height < counts.length; height += 1) {
+        if (counts[height] === heights.length) return height;
+      }
+      return null;
+    },
+    getMinHeight() {
+      for (let height = 0; height < counts.length; height += 1) {
+        if (counts[height] > 0) return height;
+      }
+      return 0;
+    },
+    shiftAllHeights(delta) {
+      if (!Number.isInteger(delta) || delta === 0) return false;
+      for (const height of heights) {
+        if (height + delta < 0 || height + delta > maxElevation) return false;
+      }
+      for (let index = 0; index < heights.length; index += 1) {
+        heights[index] += delta;
+        const tile = tilesByIndex[index];
+        if (tile) setTileAppearance(tile, heights[index]);
+      }
+      recountHeights();
+      const tileOrder = tilesInPainterOrder.length ? tilesInPainterOrder : tilesByIndex;
+      elevatedTiles = tileOrder.filter((tile) => tile && tile.height > 0);
+      return true;
     },
     setHeightAt(col, row, height) {
       if (!Number.isInteger(height) || height < 0 || height > maxElevation) return false;
@@ -124,6 +153,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       heights = nextHeights;
       tilesByIndex = new Array(size * size);
       elevatedTiles = [];
+      tilesInPainterOrder = [];
       tileRanks = new WeakMap();
       recountHeights();
       return true;
@@ -142,6 +172,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       heights = new Uint8Array(nextHeights);
       tilesByIndex = new Array(size * size);
       elevatedTiles = [];
+      tilesInPainterOrder = [];
       tileRanks = new WeakMap();
       recountHeights();
     },
@@ -159,6 +190,7 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       heights = rotated;
       tilesByIndex = new Array(size * size);
       elevatedTiles = [];
+      tilesInPainterOrder = [];
       tileRanks = new WeakMap();
       recountHeights();
       return true;

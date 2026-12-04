@@ -175,13 +175,13 @@ test("startup, rotasi sumbu, sandbox, dan lifecycle tetap tersambung dengan UI a
 
     fireCanvas("pointermove", { clientX: 400, clientY: 300 });
     flush(1020);
-    assert.equal(hoverOutput.textContent, "—", "mode netral tidak menampilkan hover tile");
+    assert.equal(hoverOutput.textContent, "(0, 0)", "hover tile tetap aktif pada Picker");
 
     tileTool.fire();
     assert.equal(canvas.style.cursor, "crosshair", "alat Tile memakai kursor crosshair");
     assert.equal(hoverOutput.textContent, "(0, 0)", "aktivasi alat Tile memperbarui hover pointer terakhir");
     flush(1030);
-    assert.equal(calls.fillStyles.at(-1), "rgba(255, 166, 77, 0.18)", "hover tile digambar pada alat Tile");
+    assert.equal(calls.strokeStyles.at(-1), "#ffffff", "hover tile memakai stroke putih tanpa fill");
     fireCanvas("pointerdown", { clientX: 400, clientY: 300, button: 0, pointerId: 6, preventDefault() {} });
     fireCanvas("pointerup", { clientX: 400, clientY: 300 });
     flush(1040);

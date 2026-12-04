@@ -12,6 +12,7 @@ import {
   getVisibleTileBounds,
   isTileInBounds,
   drawWorldAxes,
+  drawTileOutline,
 } from "../rendering/renderer.js?v=render-8";
 import { elevationStep, gridToScreen, MAX_ELEVATION, tileH, tileW } from "../core/isometric.js";
 import { createInspector } from "../controls/inspector.js?v=camera-1";
@@ -39,6 +40,8 @@ const sizeInput = document.getElementById("grid-size");
 const sizeValue = document.getElementById("grid-size-value");
 const axisModeDropdown = document.getElementById("axis-mode");
 const gridInput = document.getElementById("show-grid");
+const worldLevelValue = document.getElementById("world-level-value");
+let worldLevel = 0;
 const pickerToolButton = document.getElementById("picker-tool");
 const tileToolButton = document.getElementById("tile-tool");
 const platformToolButton = document.getElementById("platform-tool");
@@ -590,10 +593,16 @@ function rotateHistoryCoordinates(direction) {
     }
   }
 }
+function syncWorldLevelReadout() {
+  worldLevel = elevationModel.getMinHeight();
+  if (worldLevelValue) worldLevelValue.textContent = String(worldLevel);
+}
 function applyHistoryCommand(command, reverse) {
   clearActiveJump();
   applyingHistory = true;
-  if (command.type === "elevation") {
+  if (command.type === "world-level") {
+    shiftWorldLevel(reverse ? -command.delta : command.delta, false);
+  } else if (command.type === "elevation") {
     const updates = command.changes.map((change) => ({ ...change, height: reverse ? change.before : change.after }));
     platformModel.setAirLevels((command.platformAirChanges ?? []).map((change) => ({
       id: change.id,
@@ -670,6 +679,7 @@ function applyHistoryCommand(command, reverse) {
     syncObjectsPanel();
 
   }
+  syncWorldLevelReadout();
   applyingHistory = false;
   cachedGridSize = null;
   interaction.refreshHover();
@@ -956,9 +966,29 @@ function changeSelectedElevation(delta) {
   const active = selection.getTiles();
   panel.showActive(active);
   updateElevationReadout();
+  syncWorldLevelReadout();
   interaction.refreshHover();
   requestRender();
 }
+
+function shiftWorldLevel(delta, record = true) {
+  if (!Number.isInteger(delta) || delta === 0 || !elevationModel.shiftAllHeights(delta)) return false;
+  syncWorldLevelReadout();
+  selection.setHeightsAt(selection.getTiles().map((tile) => ({
+    col: tile.col,
+    row: tile.row,
+    height: (tile.height ?? 0) + delta,
+  })));
+  panel.showActive(selection.getTiles());
+  updateElevationReadout();
+  if (record && !applyingHistory) recordCommand({ type: "world-level", delta });
+  interaction.refreshHover();
+  syncObjectsPanel();
+  requestRender();
+  return true;
+}
+document.getElementById("world-level-dec")?.addEventListener("click", () => shiftWorldLevel(-1));
+document.getElementById("world-level-inc")?.addEventListener("click", () => shiftWorldLevel(1));
 
 document.getElementById("elevation-dec")?.addEventListener("click", () => changeSelectedElevation(-1));
 document.getElementById("elevation-inc")?.addEventListener("click", () => changeSelectedElevation(1));
@@ -1152,6 +1182,7 @@ importJsonFile?.addEventListener("change", async () => {
     }
     clearActiveJump();
     elevationModel.replaceHeights(data.gridSize, nextElevations);
+    syncWorldLevelReadout();
     platformModel.clear();
     for (const platform of nextPlatforms) platformModel.restore(platform);
     objectModel.clear();
@@ -1333,13 +1364,14 @@ function drawRaisedScene(
   objects,
   platforms,
   selectedTiles,
-  hoveredTile,
   hoveredEntity,
   bounds,
   strokeScale,
   showGrid
 ) {
-  const events = elevatedTiles.map((tile) => ({ kind: "column", item: tile, layer: 0 }));
+  const events = elevatedTiles
+    .filter((tile) => isTileInBounds(tile, bounds))
+    .map((tile) => ({ kind: "column", item: tile, layer: 0 }));
   for (const platform of platforms) {
     const supportHeight = getTileHeightAt(platform.col, platform.row) + platform.airLevel;
     if (!isTileInBounds({ ...platform, height: supportHeight + platform.thickness / elevationStep }, bounds)) continue;
@@ -1386,14 +1418,6 @@ function drawRaisedScene(
       tile,
       fillColor: null,
       strokeColor: "#a78bfa",
-      strokeWidth: strokeScale,
-    });
-  }
-  if (hoveredTile && !hoveredEntity) {
-    overlays.push({
-      tile: hoveredTile,
-      fillColor: null,
-      strokeColor: "#ffffff",
       strokeWidth: strokeScale,
     });
   }
@@ -1539,6 +1563,81 @@ function drawWorldAxesIfSelected(width, height) {
   });
 }
 
+function drawUniformWorldSurface(context, width, height, gridSize, level, geometry, showGrid, strokeScale, bounds) {
+  const elevationOffset = level * elevationStep;
+  context.save();
+  context.translate(0, -elevationOffset);
+  if (geometry) {
+    drawBoard(context, width, height, geometry, {
+      fillColor: "#383838",
+      strokeColor: showGrid ? "#4c4c4c" : null,
+      strokeWidth: strokeScale,
+    });
+  } else {
+    const half = gridSize / 2;
+    const corners = [
+      gridToScreen(-half, -half),
+      gridToScreen(half, -half),
+      gridToScreen(half, half),
+      gridToScreen(-half, half),
+    ];
+    context.beginPath();
+    context.moveTo(width / 2 + corners[0].x, height / 2 + corners[0].y);
+    for (const corner of corners.slice(1)) context.lineTo(width / 2 + corner.x, height / 2 + corner.y);
+    context.closePath();
+    context.fillStyle = "#383838";
+    context.fill();
+    drawGrid(context, width, height, gridSize, gridSize, {
+      showAxes: axisMode === "plane",
+      showGrid,
+      strokeScale,
+      bounds,
+      axisRotation: planeOrientation,
+    });
+  }
+  if (geometry) {
+    drawGrid(context, width, height, gridSize, gridSize, {
+      showAxes: axisMode === "plane",
+      showGrid: false,
+      strokeScale,
+      axisRotation: planeOrientation,
+    });
+  }
+  drawWorldAxesIfSelected(width, height);
+  context.restore();
+
+  if (level <= 0) return;
+  const half = gridSize / 2;
+  const corners = [
+    gridToScreen(-half, -half),
+    gridToScreen(half, -half),
+    gridToScreen(half, half),
+    gridToScreen(-half, half),
+  ].map((point) => ({ x: width / 2 + point.x, y: height / 2 + point.y }));
+  const right = corners[1];
+  const front = corners[2];
+  const left = corners[3];
+  const topRight = { x: right.x, y: right.y - elevationOffset };
+  const topFront = { x: front.x, y: front.y - elevationOffset };
+  const topLeft = { x: left.x, y: left.y - elevationOffset };
+  context.beginPath();
+  context.moveTo(topRight.x, topRight.y);
+  context.lineTo(topFront.x, topFront.y);
+  context.lineTo(front.x, front.y);
+  context.lineTo(right.x, right.y);
+  context.closePath();
+  context.fillStyle = "#2d2d2d";
+  context.fill();
+  context.beginPath();
+  context.moveTo(topFront.x, topFront.y);
+  context.lineTo(topLeft.x, topLeft.y);
+  context.lineTo(left.x, left.y);
+  context.lineTo(front.x, front.y);
+  context.closePath();
+  context.fillStyle = "#252525";
+  context.fill();
+}
+
 function renderFrame(dt) {
   if (sandbox.isActive()) sandbox.update(dt);
   updateCameraFollow();
@@ -1572,10 +1671,16 @@ function renderFrame(dt) {
   let renderedTiles;
   let visibleTiles;
   const hoveredTile = interaction.getHoveredTile();
-  const hoveredTileIsSelected = selection.has(hoveredTile);
   let renderedGridLines = 0;
   const objects = objectModel.getObjects();
-  if (boardGeometry !== null) {
+  const uniformElevation = elevationModel.getUniformHeight();
+  const raisedUniformWorld = uniformElevation !== null && uniformElevation > 0;
+  if (raisedUniformWorld) {
+    drawUniformWorldSurface(context, width, height, gridSize, uniformElevation, boardGeometry, showGrid, strokeScale, visibleBounds);
+    renderedTiles = gridTiles.length;
+    visibleTiles = getVisibleGridTileCount(gridSize, visibleBounds);
+    renderedGridLines = showGrid ? (boardGeometry?.lineCount ?? 2 * (gridSize + 1)) : 0;
+  } else if (boardGeometry !== null) {
     drawBoard(context, width, height, boardGeometry, {
       fillColor: "#383838",
       strokeColor: showGrid ? "#4c4c4c" : null,
@@ -1609,7 +1714,7 @@ function renderFrame(dt) {
     drawWorldAxesIfSelected(width, height);
   }
 
-  const elevatedTiles = elevationModel.getElevatedTiles();
+  const elevatedTiles = raisedUniformWorld ? [] : elevationModel.getElevatedTiles();
   renderedTiles += drawRaisedScene(
     context,
     width,
@@ -1618,7 +1723,6 @@ function renderFrame(dt) {
     objects,
     platformModel.getPlatforms(),
     selection.values(),
-    hoveredTile,
     interaction.getHoveredEntity(),
     visibleBounds,
     strokeScale,
@@ -1654,7 +1758,18 @@ function renderFrame(dt) {
     }
   }
 
-  drawHoveredEntityOutline(context, width, height, interaction.getHoveredEntity(), strokeScale);
+  const hoveredEntity = interaction.getHoveredEntity();
+  drawHoveredEntityOutline(context, width, height, hoveredEntity, strokeScale);
+  if (hoveredTile && !hoveredEntity) {
+    const position = gridToScreen(hoveredTile.col, hoveredTile.row);
+    drawTileOutline(
+      context,
+      width / 2 + position.x,
+      height / 2 + position.y - (hoveredTile.height ?? 0) * elevationStep,
+      "#ffffff",
+      2 * strokeScale
+    );
+  }
 
   context.restore();
 
@@ -1701,8 +1816,17 @@ sizeInput.addEventListener("input", () => {
     }
   }
   elevationModel.resize(nextSize);
+  if (nextSize > previousSize && worldLevel > 0) {
+    for (let row = -nextCenter; row <= nextCenter; row += 1) {
+      for (let col = -nextCenter; col <= nextCenter; col += 1) {
+        if (Math.abs(col) <= previousCenter && Math.abs(row) <= previousCenter) continue;
+        elevationModel.setHeightAt(col, row, worldLevel);
+      }
+    }
+  }
 
   editorGridSize = nextSize;
+  syncWorldLevelReadout();
   // Tile/objek yang sedang di-hover bisa jadi berada di luar grid baru (atau tingginya
   // berubah karena elevasi hantu dibuang). Tanpa ini, overlay hover lama tetap digambar
   // di posisi/tinggi usang walau tile itu sudah tidak ada — konsisten dengan setiap
