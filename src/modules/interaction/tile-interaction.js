@@ -149,6 +149,7 @@ export function attachTileInteraction(canvas, {
 }) {
   let pointer = null;
   let hoveredTile = null;
+  let hoveredEntity = null;
   let dragMode = null;
   let dragButtonMask = 0;
   let lastDragTile = null;
@@ -179,17 +180,24 @@ export function attachTileInteraction(canvas, {
   }
 
   function updateHover() {
-    let nextTile;
-    if (getPointerMode() === "neutral") {
-      const platform = platformAtPointer();
-      nextTile = platform ? { col: platform.col, row: platform.row, height: platform.hoverHeight } : null;
-    } else {
-      nextTile = tileAtPointer();
-    }
-    const unchanged = sameTile(hoveredTile, nextTile);
+    const object = objectAtPointer();
+    const platform = object ? null : platformAtPointer();
+    const nextEntity = object
+      ? { kind: "object", item: object }
+      : platform ? { kind: "platform", item: platform } : null;
+    const picked = object ?? platform;
+    const nextTile = picked ? {
+      col: picked.col,
+      row: picked.row,
+      height: object ? (object.hoverHeight ?? getTileHeight(object.col, object.row)) : platform.hoverHeight,
+    } : tileAtPointer();
+    const tileUnchanged = sameTile(hoveredTile, nextTile);
+    const entityUnchanged = hoveredEntity?.kind === nextEntity?.kind
+      && (hoveredEntity?.item?.id ?? null) === (nextEntity?.item?.id ?? null);
     hoveredTile = nextTile;
-    if (unchanged) return;
-    onHover(hoveredTile);
+    hoveredEntity = nextEntity;
+    if (tileUnchanged && entityUnchanged) return;
+    onHover(hoveredTile, hoveredEntity);
   }
 
   function canvasPoint(event) {
@@ -245,7 +253,9 @@ export function attachTileInteraction(canvas, {
       pointer = canvasPoint(event);
       updateHover();
       if (getPointerMode() === "platform") {
-        if (event.button === 0) onPlatformPlace(tileAtPointer());
+        if (event.button === 0 && !objectAtPointer() && !platformAtPointer()) {
+          onPlatformPlace(tileAtPointer());
+        }
         return;
       }
       if (!getMultiSelect() && event.button === 0 && (getPointerMode() === "neutral" || !event.shiftKey)) {
@@ -256,7 +266,7 @@ export function attachTileInteraction(canvas, {
           onPlatformSelect(platformAtPointer());
           return;
         }
-        if (getPointerMode() === "object") onEmptyObjectClick(tileAtPointer());
+        if (getPointerMode() === "object" && !platformAtPointer()) onEmptyObjectClick(tileAtPointer());
         return;
       }
       if (!getMultiSelect()) return;
@@ -298,6 +308,7 @@ export function attachTileInteraction(canvas, {
 
   return {
     getHoveredTile: () => hoveredTile,
+    getHoveredEntity: () => hoveredEntity,
     refreshHover: updateHover,
     dispose() {
       for (const [name, listener] of Object.entries(listeners)) {

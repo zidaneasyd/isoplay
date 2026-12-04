@@ -17,6 +17,7 @@ const defaultCubeDefinition = Object.freeze({
 export function createObjectModel() {
   const objects = new Map();
   const occupancy = new Map();
+  const verticalBounds = new Map();
   let nextId = 1;
 
   function cellKey(col, row) {
@@ -46,14 +47,18 @@ export function createObjectModel() {
     return (occupancy.get(cellKey(col, row))?.size ?? 0) > 0;
   }
 
-  function canOccupy(object, col, row) {
+  function canOccupy(object, col, row, bounds = verticalBounds.get(object.id)) {
     for (const [offsetCol, offsetRow] of actorCubeDefinition.footprint) {
       const ids = occupancy.get(cellKey(col + offsetCol, row + offsetRow));
       if (!ids) continue;
       for (const id of ids) {
         if (id === object.id) continue;
         const other = objects.get(id);
-        if (object.collision !== false && other?.collision !== false) return false;
+        if (object.collision !== false && other?.collision !== false) {
+          const current = bounds ?? { bottom: 0, top: object.thickness ?? 4 };
+          const occupied = verticalBounds.get(id) ?? { bottom: 0, top: other?.thickness ?? 4 };
+          if (current.bottom < occupied.top && occupied.bottom < current.top) return false;
+        }
       }
     }
     return true;
@@ -78,7 +83,7 @@ export function createObjectModel() {
   }
 
   return {
-    addCubeAt(col, row, type = "default", supportPlatformId = null) {
+    addCubeAt(col, row, type = "default", supportPlatformId = null, bounds = null) {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return null;
       const object = {
         id: allocateId(),
@@ -89,13 +94,16 @@ export function createObjectModel() {
         col,
         row,
         supportPlatformId: supportPlatformId ?? null,
+        ...(bounds?.supportObjectId ? { supportObjectId: bounds.supportObjectId } : {}),
       };
-      if (!canOccupy(object, col, row)) return null;
+      const actualBounds = bounds ?? { bottom: 0, top: object.thickness };
+      if (!canOccupy(object, col, row, actualBounds)) return null;
       objects.set(object.id, object);
+      verticalBounds.set(object.id, { bottom: actualBounds.bottom, top: actualBounds.top });
       occupy(object);
       return object;
     },
-    restore(object) {
+    restore(object, bounds = null) {
       if (!object || typeof object.id !== "string" || !Number.isInteger(object.col) || !Number.isInteger(object.row)
         || object.definitionId !== actorCubeDefinition.id || objects.has(object.id)) return false;
       const thickness = Number.isInteger(object.thickness) ? Math.max(1, Math.min(255, object.thickness)) : 4;
@@ -104,10 +112,13 @@ export function createObjectModel() {
         type: object.type === "actor" ? "actor" : "default",
         thickness,
         collision: object.collision !== false,
+        ...(object.supportObjectId ? { supportObjectId: object.supportObjectId } : {}),
       };
-      if (!canOccupy(stored, stored.col, stored.row)) return false;
+      const actualBounds = bounds ?? { bottom: 0, top: thickness };
+      if (!canOccupy(stored, stored.col, stored.row, actualBounds)) return false;
       reserveId(stored.id);
       objects.set(stored.id, stored);
+      verticalBounds.set(stored.id, { bottom: actualBounds.bottom, top: actualBounds.top });
       occupy(stored);
       return true;
     },
@@ -115,18 +126,23 @@ export function createObjectModel() {
       const object = objects.get(id);
       if (!object) return null;
       objects.delete(id);
+      verticalBounds.delete(id);
       vacate(object);
       return object;
     },
-    move(id, col, row, supportPlatformId = null) {
+    move(id, col, row, supportPlatformId = null, bounds = null) {
       const object = objects.get(id);
       if (!object || !Number.isInteger(col) || !Number.isInteger(row)
         || (object.col === col && object.row === row)) return false;
-      if (!canOccupy(object, col, row)) return false;
+      const actualBounds = bounds ?? { bottom: 0, top: object.thickness ?? 4 };
+      if (!canOccupy(object, col, row, actualBounds)) return false;
       vacate(object);
       object.col = col;
       object.row = row;
       object.supportPlatformId = supportPlatformId;
+      if (bounds?.supportObjectId) object.supportObjectId = bounds.supportObjectId;
+      else delete object.supportObjectId;
+      verticalBounds.set(id, { bottom: actualBounds.bottom, top: actualBounds.top });
       occupy(object);
       return true;
     },
@@ -140,19 +156,57 @@ export function createObjectModel() {
     setThickness(id, thickness) {
       const object = objects.get(id);
       if (!object || !Number.isInteger(thickness) || thickness < 1 || thickness > 255 || object.thickness === thickness) return false;
+      const previousThickness = object.thickness;
+      const previousBounds = new Map(verticalBounds);
       object.thickness = thickness;
+      const resolving = new Set();
+      function resolveBounds(candidate) {
+        if (resolving.has(candidate.id)) return null;
+        resolving.add(candidate.id);
+        let bottom = previousBounds.get(candidate.id)?.bottom ?? 0;
+        if (candidate.supportObjectId) {
+          const support = objects.get(candidate.supportObjectId);
+          const supportBounds = support && resolveBounds(support);
+          if (!supportBounds) return null;
+          bottom = supportBounds.top;
+        }
+        resolving.delete(candidate.id);
+        return { bottom, top: bottom + (candidate.thickness ?? 4) };
+      }
+      const nextBounds = new Map();
+      for (const candidate of objects.values()) {
+        const bounds = resolveBounds(candidate);
+        if (!bounds) {
+          object.thickness = previousThickness;
+          verticalBounds.clear();
+          for (const [key, value] of previousBounds) verticalBounds.set(key, value);
+          return false;
+        }
+        nextBounds.set(candidate.id, bounds);
+      }
+      verticalBounds.clear();
+      for (const [key, value] of nextBounds) verticalBounds.set(key, value);
+      for (const candidate of objects.values()) {
+        if (!canOccupy(candidate, candidate.col, candidate.row, nextBounds.get(candidate.id))) {
+          object.thickness = previousThickness;
+          verticalBounds.clear();
+          for (const [key, value] of previousBounds) verticalBounds.set(key, value);
+          return false;
+        }
+      }
       return true;
     },
     setCollision(id, collision) {
       const object = objects.get(id);
       if (!object || typeof collision !== "boolean" || object.collision === collision) return false;
-      if (collision && !canOccupy({ ...object, collision: true }, object.col, object.row)) return false;
+      if (collision && !canOccupy({ ...object, collision: true }, object.col, object.row, verticalBounds.get(id))) return false;
       object.collision = collision;
       return true;
     },
     clear() {
       objects.clear();
       occupancy.clear();
+      verticalBounds.clear();
     },
     rotate(direction) {
       if (direction !== "left" && direction !== "right") return false;
@@ -175,6 +229,7 @@ export function createObjectModel() {
       for (const object of [...objects.values()]) {
         if (Math.abs(object.col) <= center && Math.abs(object.row) <= center) continue;
         objects.delete(object.id);
+        verticalBounds.delete(object.id);
         vacate(object);
         removed.push(object);
       }

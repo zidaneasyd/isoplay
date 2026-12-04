@@ -85,7 +85,7 @@ export function drawCubeObjectWireframe(context, width, height, object, definiti
     for (const point of face.slice(1)) context.lineTo(point.x, point.y);
     context.closePath();
   }
-  context.strokeStyle = "#60a5fa";
+  context.strokeStyle = strokeColor;
   context.lineWidth = strokeWidth;
   context.lineJoin = "round";
   context.stroke();
@@ -103,6 +103,7 @@ export function isPointOnCubeObject(point, width, height, object, definition, {
 export function drawCubeObjectSelection(context, width, height, object, definition, {
   getTileHeight = () => 0,
   strokeWidth = 1,
+  strokeColor = "#60a5fa",
   name = "",
   nameSize = 11 * strokeWidth,
 } = {}) {
