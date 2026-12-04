@@ -97,6 +97,13 @@ export function createElevationModel(gridSize, maxElevation = MAX_ELEVATION) {
       }
       return null;
     },
+    getMajorityHeight() {
+      let majority = 0;
+      for (let height = 1; height < counts.length; height += 1) {
+        if (counts[height] > counts[majority]) majority = height;
+      }
+      return majority;
+    },
     getMinHeight() {
       for (let height = 0; height < counts.length; height += 1) {
         if (counts[height] > 0) return height;

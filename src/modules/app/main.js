@@ -41,7 +41,7 @@ const sizeValue = document.getElementById("grid-size-value");
 const axisModeDropdown = document.getElementById("axis-mode");
 const gridInput = document.getElementById("show-grid");
 const worldLevelValue = document.getElementById("world-level-value");
-let worldLevel = 0;
+let worldLevel = 1;
 const pickerToolButton = document.getElementById("picker-tool");
 const tileToolButton = document.getElementById("tile-tool");
 const platformToolButton = document.getElementById("platform-tool");
@@ -63,6 +63,7 @@ attachInspectorControls({
 });
 const selection = createSelectionModel();
 const elevationModel = createElevationModel(inspector.getGridSize(), MAX_ELEVATION);
+elevationModel.shiftAllHeights(1);
 const objectModel = createObjectModel();
 const platformModel = createPlatformModel();
 const objectsList = document.getElementById("objectsList");
@@ -86,7 +87,7 @@ let activePlatformId = null;
 let nextCreationOrder = 1;
 let activeTool = "neutral";
 let cameraFollowMode = false;
-let axisMode = "plane";
+let axisMode = "inactive";
 let activeJump = null;
 let newObjectType = "actor";
 const platformDefinition = {
@@ -1576,12 +1577,17 @@ function updateCameraFollow() {
   interaction.refreshHover();
 }
 
+function getMajorityTileLevel() {
+  return elevationModel.getMajorityHeight();
+}
+
 function drawWorldAxesIfSelected(width, height) {
   if (axisMode !== "world") return;
   drawWorldAxes(context, width, height, {
     ...camera.getState(),
     pixelRatio: window.devicePixelRatio || 1,
     gridSize: inspector.getGridSize(),
+    offsetY: camera.getState().offsetY - getMajorityTileLevel() * elevationStep,
     strokeWidth: 1,
     zHeight: 128,
   });
