@@ -1,0 +1,60 @@
+* {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #212021;
+      color: #d4d6d8;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .hud-stats {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      pointer-events: none;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #9ea1a5;
+    }
+    .hud-stats strong {
+      color: #f0f2f4;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-keys {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: #727579;
+      line-height: 1.45;
+    }
+    .hud-status {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #78beff;
+      min-height: 18px;
+    }
+    svg {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: crosshair;
+      outline: 2px solid transparent;
+      outline-offset: -6px;
+      transition: outline-color 0.15s ease;
+    }
+    svg.pan-ready {
+      cursor: grab;
+    }
+    svg.panning {
+      cursor: grabbing;
+    }
+    svg.file-dragover {
+      outline: 2px dashed #60b2ff;
+      background-color: rgba(96, 178, 255, 0.04);
+    }
