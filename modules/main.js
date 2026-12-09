@@ -16,6 +16,7 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
     let heightMap = new Uint8Array(gridSize * gridSize);
     let currentMaxHeight = 0;
     let currentPresetLabel = "1 — Datar";
+    let presetCycleIndex = 1;
 
     const heightHistogram = new Uint32Array(MAX_STORED_ELEVATION + 1);
 
@@ -31,6 +32,7 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
     let dirtySelection = true;
     let dirtyHover = true;
     let lastCullSignature = "";
+    let lastDotSignature = "";
     let cachedFrustum = null;
 
     let pendingResizeDelta = 0;
@@ -46,6 +48,7 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
 
 
     const svg = document.getElementById("isoSvg");
+    const outsideDotPath = document.getElementById("outsideDotPattern");
     const viewportGroup = document.getElementById("viewportGroup");
     const terrainPath = document.getElementById("terrainLines");
     const activeAreaPath = document.getElementById("activeAreaPath");
@@ -117,6 +120,33 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
       dirtyCamera = true;
       dirtyHover = true;
       scheduleRender();
+    }
+
+    function rebuildOutsideDots() {
+      const worldLeft = -panX / zoom;
+      const worldRight = (viewportW - panX) / zoom;
+      const worldTop = -panY / zoom;
+      const worldBottom = (viewportH - panY) / zoom;
+      const uMin = Math.floor(0.5 * ((worldLeft - originX) / HW + (worldTop - originY) / HH)) - 2;
+      const uMax = Math.ceil(0.5 * ((worldRight - originX) / HW + (worldBottom - originY) / HH)) + 2;
+      const vMin = Math.floor(0.5 * ((worldTop - originY) / HH - (worldRight - originX) / HW)) - 2;
+      const vMax = Math.ceil(0.5 * ((worldBottom - originY) / HH - (worldLeft - originX) / HW)) + 2;
+      const step = zoom < 0.35 ? 2 : 1;
+      const radius = Math.max(0.8, 1.15 / Math.sqrt(Math.max(0.5, zoom)));
+      const parts = [];
+
+      for (let u = uMin; u <= uMax; u += step) {
+        for (let v = vMin; v <= vMax; v += step) {
+          if (u >= 0 && u <= gridSize && v >= 0 && v <= gridSize) continue;
+          const px = originX + (u - v) * HW;
+          const py = originY + (u + v) * HH;
+          if (px < worldLeft - 10 || px > worldRight + 10 || py < worldTop - 10 || py > worldBottom + 10) continue;
+          const diameter = radius * 2;
+          parts.push(`M${(px - radius).toFixed(2)} ${py.toFixed(2)}a${radius.toFixed(2)} ${radius.toFixed(2)} 0 1 0 ${diameter.toFixed(2)} 0a${radius.toFixed(2)} ${radius.toFixed(2)} 0 1 0 ${(-diameter).toFixed(2)} 0`);
+        }
+      }
+
+      outsideDotPath.setAttribute("d", parts.join(""));
     }
 
 
@@ -390,6 +420,7 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
       if (!preset) return;
       const { label: nextLabel, heightMap: nextMap } = preset;
       heightMap = nextMap;
+      presetCycleIndex = num;
 
       let changed = false;
       for (let i = 0; i < heightMap.length; i++) {
@@ -569,6 +600,13 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
       }
 
       const cameraOrTerrainChanged = dirtyCamera || dirtyTerrain || !cachedFrustum;
+      if (dirtyCamera || dirtyTerrain) {
+        const dotSignature = `${gridSize},${Math.round(panX * 10)},${Math.round(panY * 10)},${Math.round(zoom * 1000)},${viewportW},${viewportH}`;
+        if (dotSignature !== lastDotSignature) {
+          rebuildOutsideDots();
+          lastDotSignature = dotSignature;
+        }
+      }
       if (cameraOrTerrainChanged) {
         cachedFrustum = computeVisibleFrustum({ panX, panY, zoom, viewportW, viewportH, originX, originY, currentMaxHeight, gridSize });
       }
@@ -613,3 +651,27 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
     recomputeMaxHeight();
     updateHistoryHud();
     scheduleRender();
+    document.getElementById("menuFileBtn").addEventListener("click", () => jsonFileInput.click());
+    document.getElementById("menuEditBtn").addEventListener("click", () => {
+      if (activeTiles.size === 0) return;
+      activeTiles.clear();
+      dirtySelection = true;
+      scheduleRender();
+      showStatus("Seleksi dibersihkan");
+    });
+    document.getElementById("menuViewBtn").addEventListener("click", () => {
+      resetCamera();
+      showStatus("Kamera direset");
+    });
+    document.getElementById("menuPresetBtn").addEventListener("click", () => {
+      applyPreset((presetCycleIndex % 5) + 1);
+      showStatus(`Preset ${currentPresetLabel}`);
+    });
+    document.getElementById("menuHelpBtn").addEventListener("click", () => {
+      showStatus("Panduan pintasan tersedia di bagian bawah layar");
+    });
+    document.getElementById("btnUndo").addEventListener("click", performUndo);
+    document.getElementById("btnRedo").addEventListener("click", performRedo);
+    document.getElementById("btnResetCam").addEventListener("click", resetCamera);
+    document.getElementById("btnImport").addEventListener("click", () => jsonFileInput.click());
+    document.getElementById("btnExport").addEventListener("click", exportTerrainJSON);

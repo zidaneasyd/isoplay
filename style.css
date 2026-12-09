@@ -1,60 +1,142 @@
 * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background-color: #212021;
-      color: #d4d6d8;
-      font-family: system-ui, -apple-system, sans-serif;
-      overflow: hidden;
-      user-select: none;
-    }
-    .hud-stats {
-      position: fixed;
-      top: 16px;
-      left: 16px;
-      z-index: 10;
-      pointer-events: none;
-      font-size: 13px;
-      line-height: 1.55;
-      color: #9ea1a5;
-    }
-    .hud-stats strong {
-      color: #f0f2f4;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .hud-keys {
-      margin-top: 6px;
-      font-size: 11.5px;
-      color: #727579;
-      line-height: 1.45;
-    }
-    .hud-status {
-      margin-top: 4px;
-      font-size: 12px;
-      color: #78beff;
-      min-height: 18px;
-    }
-    svg {
-      width: 100vw;
-      height: 100vh;
-      display: block;
-      cursor: crosshair;
-      outline: 2px solid transparent;
-      outline-offset: -6px;
-      transition: outline-color 0.15s ease;
-    }
-    svg.pan-ready {
-      cursor: grab;
-    }
-    svg.panning {
-      cursor: grabbing;
-    }
-    svg.file-dragover {
-      outline: 2px dashed #60b2ff;
-      background-color: rgba(96, 178, 255, 0.04);
-    }
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background-color: #212021;
+  color: #d4d6d8;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+.app-header {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 30px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 11.5px;
+  color: #d8dce0;
+}
+
+.header-menus, .header-icons {
+  display: flex;
+  align-items: center;
+}
+.header-menus { gap: 4px; }
+.header-icons { gap: 2px; }
+
+.header-menu-btn, .header-icon-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #d4d8dc;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+.header-menu-btn {
+  font-size: 11px;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+.header-icon-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+.header-menu-btn:hover, .header-icon-btn:hover {
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.header-icon-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-panel {
+  position: fixed;
+  top: 42px;
+  left: 16px;
+  z-index: 10;
+  width: min(260px, calc(100vw - 32px));
+  pointer-events: none;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: #6f7378;
+}
+.hud-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hud-label { color: #65696e; text-align: left; white-space: nowrap; }
+.hud-value {
+  color: #7c8086;
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hud-status {
+  margin-top: 5px;
+  font-size: 10px;
+  color: #72889e;
+  min-height: 14px;
+  text-align: left;
+}
+
+.app-footer {
+  position: fixed;
+  bottom: 8px;
+  left: 16px;
+  right: 16px;
+  z-index: 10;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #63676c;
+  pointer-events: none;
+}
+
+svg#isoSvg {
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  cursor: crosshair;
+  background: radial-gradient(circle at 50% 45%, rgba(96, 178, 255, 0.08), transparent 55%);
+  outline: 2px solid transparent;
+  outline-offset: -6px;
+  transition: outline-color 0.15s ease;
+}
+svg#isoSvg.pan-ready { cursor: grab; }
+svg#isoSvg.panning { cursor: grabbing; }
+svg#isoSvg.file-dragover {
+  outline: 2px dashed #60b2ff;
+  background-color: rgba(96, 178, 255, 0.04);
+}
+
+@media (max-width: 520px) {
+  .app-header { padding: 0 6px; }
+  .header-menus { gap: 0; }
+  .header-menu-btn { padding: 6px 5px; font-size: 10px; }
+  .header-icon-btn { width: 22px; }
+  .app-footer { left: 8px; right: 8px; font-size: 9px; }
+}

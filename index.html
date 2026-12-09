@@ -7,29 +7,52 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="hud-stats">
-    <div>Engine: <strong id="fpsStat">Idle (0.0 ms)</strong></div>
-    <div>Preset: <strong id="presetName">1 — Datar</strong></div>
-    <div>Luas Bidang: <strong id="gridStat">9×9 (81 tile)</strong></div>
-    <div>Culling: <strong id="cullStat">81 / 81 tile (100%)</strong></div>
-    <div>Zoom: <strong id="zoomStat">100% (Tile 64×32px)</strong></div>
-    <div>Garis Terender: <strong id="lineCount">20</strong></div>
-    <div>Riwayat: <strong id="historyStat">Undo 0 / Redo 0</strong></div>
-    <div>Hover: <strong id="hoverInfo">-</strong></div>
-    <div>Tile Aktif: <strong id="activeInfo">0 dipilih</strong></div>
-    <div class="hud-keys">
-      Ctrl+1..5: Preset  |  Ctrl+→/←: Luas ±2 (+Shift: ±50, maks 999²)<br />
-      Scroll: Zoom (20%–800%)  |  Klik Kanan / Tengah / Spasi+Drag / WASD: Pan  |  Ctrl+0: Reset 100%<br />
-      Klik: Pilih  |  Shift+Klik / Drag: Multi-pilih  |  Ctrl+↑/↓: Elevasi ±1 (medan maks. 32)<br />
-      Ctrl+Z: Undo  |  Ctrl+Y / Ctrl+Shift+Z: Redo  |  Ctrl+E: Ekspor JSON  |  Ctrl+O / Drop: Impor JSON
+  <header class="app-header" aria-label="Bilah Atas">
+    <nav class="header-menus" aria-label="Menu Utama">
+      <button type="button" class="header-menu-btn" id="menuFileBtn">File</button>
+      <button type="button" class="header-menu-btn" id="menuEditBtn">Edit</button>
+      <button type="button" class="header-menu-btn" id="menuViewBtn">View</button>
+      <button type="button" class="header-menu-btn" id="menuPresetBtn">Preset</button>
+      <button type="button" class="header-menu-btn" id="menuHelpBtn">Help</button>
+    </nav>
+    <div class="header-icons" aria-label="Aksi Cepat">
+      <button type="button" class="header-icon-btn" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M5 4L2 7l3 3"/><path d="M2.5 7h7.5a3.5 3.5 0 0 1 0 7H8"/></svg></button>
+      <button type="button" class="header-icon-btn" id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 16 16"><path d="M11 4l3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 0 0 0 7h2"/></svg></button>
+      <button type="button" class="header-icon-btn" id="btnResetCam" title="Reset Kamera (Ctrl+0)" aria-label="Reset Kamera"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5L3 6"/><path d="M3 3v3h3"/></svg></button>
+      <button type="button" class="header-icon-btn" id="btnImport" title="Impor JSON (Ctrl+O)" aria-label="Impor JSON"><svg viewBox="0 0 16 16"><path d="M8 2v8"/><path d="M5 7l3 3 3-3"/><path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/></svg></button>
+      <button type="button" class="header-icon-btn" id="btnExport" title="Ekspor JSON (Ctrl+E)" aria-label="Ekspor JSON"><svg viewBox="0 0 16 16"><path d="M8 10V2"/><path d="M5 5l3-3 3 3"/><path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/></svg></button>
     </div>
+  </header>
+
+  <aside class="hud-panel" aria-label="Statistik Engine">
+    <div class="hud-row"><span class="hud-label">Engine</span><span class="hud-value" id="fpsStat">Idle</span></div>
+    <div class="hud-row"><span class="hud-label">Preset</span><span class="hud-value" id="presetName">1 — Datar</span></div>
+    <div class="hud-row"><span class="hud-label">Luas Bidang</span><span class="hud-value" id="gridStat">9×9 (81 tile)</span></div>
+    <div class="hud-row"><span class="hud-label">Culling</span><span class="hud-value" id="cullStat">81 / 81 tile (100%)</span></div>
+    <div class="hud-row"><span class="hud-label">Zoom</span><span class="hud-value" id="zoomStat">100% (Tile 64×32px)</span></div>
+    <div class="hud-row"><span class="hud-label">Garis Terender</span><span class="hud-value" id="lineCount">20</span></div>
+    <div class="hud-row"><span class="hud-label">Riwayat</span><span class="hud-value" id="historyStat">Undo 0 / Redo 0</span></div>
+    <div class="hud-row"><span class="hud-label">Hover</span><span class="hud-value" id="hoverInfo">-</span></div>
+    <div class="hud-row"><span class="hud-label">Tile Aktif</span><span class="hud-value" id="activeInfo">0 dipilih</span></div>
     <div class="hud-status" id="statusMsg"></div>
-  </div>
+  </aside>
+
+  <footer class="app-footer">
+    Ctrl+1–5 Preset · Ctrl+←/→ Luas ±2 (Shift ±50) · Scroll Zoom · Klik Kanan/Tengah, Spasi+Drag, atau WASD untuk Pan · Ctrl+0 Reset<br />
+    Klik/Shift+Klik/Drag Pilih · Ctrl+↑/↓ Elevasi · Ctrl+Z/Y Undo/Redo · Ctrl+E/O atau Drop untuk JSON
+  </footer>
 
   <input type="file" id="jsonFileInput" accept=".json,application/json" style="display: none" />
 
   <svg id="isoSvg" xmlns="http://www.w3.org/2000/svg">
     <g id="viewportGroup">
+      <!-- Titik kisi isometrik di luar bidang terrain -->
+      <path
+        id="outsideDotPattern"
+        fill="rgba(212, 214, 216, 0.16)"
+        pointer-events="none"
+        d=""
+      />
       <!-- Lapisan garis medan hasil frustum culling -->
       <path
         id="terrainLines"
