@@ -1,6 +1,6 @@
 import { MIN_GRID, TILE_WIDTH, TILE_HEIGHT, ELEVATION_HEIGHT, HW, HH } from "./config.js";
 
-export function createSelectionRenderer({ activeAreaPath, activeInfoEl }) {
+export function createSelectionRenderer({ activeAreaPath, activeAreaOutlinePath, selectionMask, selectionMaskBounds, selectionMaskShape, activeInfoEl }) {
   let gridSize = 0;
   let originX = 0;
   let originY = 0;
@@ -127,6 +127,8 @@ export function createSelectionRenderer({ activeAreaPath, activeInfoEl }) {
     function renderActiveAreaPolygonsInternal(frustum) {
       if (activeTiles.size === 0) {
         activeAreaPath.setAttribute("d", "");
+        activeAreaOutlinePath.setAttribute("d", "");
+        selectionMaskShape.setAttribute("d", "");
         activeInfoEl.textContent = "0 dipilih";
         return;
       }
@@ -244,7 +246,10 @@ export function createSelectionRenderer({ activeAreaPath, activeInfoEl }) {
         }
       }
 
-      activeAreaPath.setAttribute("d", pathParts.join(""));
+      const selectionPath = pathParts.join("");
+      activeAreaPath.setAttribute("d", selectionPath);
+      activeAreaOutlinePath.setAttribute("d", selectionPath);
+      selectionMaskShape.setAttribute("d", selectionPath);
 
       if (activeTiles.size === 1) {
         const [onlyIdx] = activeTiles;
@@ -261,6 +266,21 @@ export function createSelectionRenderer({ activeAreaPath, activeInfoEl }) {
     }
 
   return {
+    updateMaskBounds({ x, y, width, height }) {
+      const padding = 16;
+      const maskX = x - padding;
+      const maskY = y - padding;
+      const maskWidth = width + padding * 2;
+      const maskHeight = height + padding * 2;
+      selectionMask.setAttribute("x", maskX);
+      selectionMask.setAttribute("y", maskY);
+      selectionMask.setAttribute("width", maskWidth);
+      selectionMask.setAttribute("height", maskHeight);
+      selectionMaskBounds.setAttribute("x", maskX);
+      selectionMaskBounds.setAttribute("y", maskY);
+      selectionMaskBounds.setAttribute("width", maskWidth);
+      selectionMaskBounds.setAttribute("height", maskHeight);
+    },
     renderActiveAreaPolygons(frustum, state) {
       ({ gridSize, originX, originY, heightMap, activeTiles } = state);
       renderActiveAreaPolygonsInternal(frustum);

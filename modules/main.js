@@ -52,6 +52,10 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
     const viewportGroup = document.getElementById("viewportGroup");
     const terrainPath = document.getElementById("terrainLines");
     const activeAreaPath = document.getElementById("activeAreaPath");
+    const activeAreaOutlinePath = document.getElementById("activeAreaOutline");
+    const selectionMask = document.getElementById("selectionStrokeMask");
+    const selectionMaskBounds = document.getElementById("selectionMaskBounds");
+    const selectionMaskShape = document.getElementById("selectionMaskShape");
     const dragBoundingPoly = document.getElementById("dragBounding");
     const hoverPoly = document.getElementById("hoverHighlight");
     const jsonFileInput = document.getElementById("jsonFileInput");
@@ -68,7 +72,7 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
     const statusMsgEl = document.getElementById("statusMsg");
 
     const terrainMeshRenderer = createTerrainMeshRenderer({ terrainPath, lineCountEl, cullStatEl });
-    const selectionRenderer = createSelectionRenderer({ activeAreaPath, activeInfoEl });
+    const selectionRenderer = createSelectionRenderer({ activeAreaPath, activeAreaOutlinePath, selectionMask, selectionMaskBounds, selectionMaskShape, activeInfoEl });
     const history = new HistoryManager({ maxEntries: MAX_UNDO_ENTRIES, maxBytes: MAX_UNDO_BYTES });
 
     function showStatus(text, isError = false) {
@@ -167,8 +171,8 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
       const cy = originY + (r + c) * HH - h * ELEVATION_HEIGHT;
 
       hoverPoly.setAttribute(
-        "points",
-        `${cx},${cy} ${cx + HW},${cy + HH} ${cx},${cy + TILE_HEIGHT} ${cx - HW},${cy + HH}`
+        "d",
+        `M${cx} ${cy}L${cx + HW} ${cy + HH}L${cx} ${cy + TILE_HEIGHT}L${cx - HW} ${cy + HH}Z`
       );
       hoverPoly.setAttribute("visibility", "visible");
       hoverInfoEl.textContent = `(${r}, ${c}) — Level ${h}`;
@@ -597,6 +601,12 @@ import { MIN_GRID, MAX_GRID, MAX_STORED_ELEVATION, TILE_WIDTH, TILE_HEIGHT, ELEV
         const wPx = Math.round(TILE_WIDTH * zoom * 10) / 10;
         const hPx = Math.round(TILE_HEIGHT * zoom * 10) / 10;
         zoomStatEl.textContent = `${pct}% (Tile ${wPx}×${hPx}px)`;
+        selectionRenderer.updateMaskBounds({
+          x: -panX / zoom,
+          y: -panY / zoom,
+          width: viewportW / zoom,
+          height: viewportH / zoom
+        });
       }
 
       const cameraOrTerrainChanged = dirtyCamera || dirtyTerrain || !cachedFrustum;

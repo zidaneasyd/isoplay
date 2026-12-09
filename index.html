@@ -45,6 +45,12 @@
   <input type="file" id="jsonFileInput" accept=".json,application/json" style="display: none" />
 
   <svg id="isoSvg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <mask id="selectionStrokeMask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+        <rect id="selectionMaskBounds" fill="white" x="0" y="0" width="0" height="0" />
+        <path id="selectionMaskShape" fill="black" fill-rule="nonzero" d="" />
+      </mask>
+    </defs>
     <g id="viewportGroup">
       <!-- Titik kisi isometrik di luar bidang terrain -->
       <path
@@ -66,11 +72,18 @@
       <path
         id="activeAreaPath"
         fill="rgba(96, 178, 255, 0.16)"
-        fill-rule="evenodd"
+        fill-rule="nonzero"
+        pointer-events="none"
+        d=""
+      />
+      <path
+        id="activeAreaOutline"
+        fill="none"
         stroke="#60b2ff"
-        stroke-width="1.35"
+        stroke-width="2.3"
         stroke-linejoin="round"
         vector-effect="non-scaling-stroke"
+        mask="url(#selectionStrokeMask)"
         pointer-events="none"
         d=""
       />
@@ -86,14 +99,17 @@
         visibility="hidden"
       />
       <!-- Sorotan tile hover -->
-      <polygon
+      <path
         id="hoverHighlight"
-        fill="rgba(255, 255, 255, 0.07)"
-        stroke="#c8cacd"
-        stroke-width="0.9"
+        fill="#60b2ff"
+        fill-opacity="0.24"
+        stroke="#b4d9ff"
+        stroke-width="1.15"
+        stroke-linejoin="round"
         vector-effect="non-scaling-stroke"
         pointer-events="none"
         visibility="hidden"
+        d=""
       />
     </g>
   </svg>
