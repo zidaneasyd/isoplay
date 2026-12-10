@@ -1,10 +1,16 @@
-export function createRenderLoop({ update, renderFrame, hasPendingWork, getLastRebuildMs, fpsStatEl }) {
+export function createRenderLoop({
+  hasPendingWork,
+  update,
+  renderFrame,
+  onFpsUpdate,
+  onIdle
+}) {
   let rafHandle = null;
   let lastFrameTime = performance.now();
   let fpsAccumTime = 0;
   let fpsFrameCount = 0;
 
-  function scheduleRender() {
+  function schedule() {
     if (rafHandle !== null || document.hidden) return;
     lastFrameTime = performance.now();
     rafHandle = requestAnimationFrame(gameLoop);
@@ -14,15 +20,17 @@ export function createRenderLoop({ update, renderFrame, hasPendingWork, getLastR
     rafHandle = null;
     const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
     lastFrameTime = now;
+
     update(dt);
     renderFrame();
+
     fpsAccumTime += dt;
     fpsFrameCount++;
 
     if (hasPendingWork() && !document.hidden) {
       if (fpsAccumTime >= 0.25) {
         const fps = Math.round(fpsFrameCount / fpsAccumTime);
-        fpsStatEl.textContent = `${fps} FPS (${getLastRebuildMs().toFixed(1)} ms)`;
+        onFpsUpdate(fps);
         fpsAccumTime = 0;
         fpsFrameCount = 0;
       }
@@ -30,13 +38,9 @@ export function createRenderLoop({ update, renderFrame, hasPendingWork, getLastR
     } else {
       fpsAccumTime = 0;
       fpsFrameCount = 0;
-      fpsStatEl.textContent = `Idle (${getLastRebuildMs().toFixed(1)} ms)`;
+      onIdle();
     }
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && hasPendingWork()) scheduleRender();
-  });
-
-  return { scheduleRender };
+  return { schedule };
 }

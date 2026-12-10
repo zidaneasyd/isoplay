@@ -3,62 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Isometric Wireframe Engine - Tahap 4 (Final)</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Isometric Wireframe Engine - Tahap 4 (Delta Undo/Redo & RLE JSON)</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <header class="app-header" aria-label="Bilah Atas">
-    <nav class="header-menus" aria-label="Menu Utama">
-      <button type="button" class="header-menu-btn" id="menuFileBtn">File</button>
-      <button type="button" class="header-menu-btn" id="menuEditBtn">Edit</button>
-      <button type="button" class="header-menu-btn" id="menuViewBtn">View</button>
-      <button type="button" class="header-menu-btn" id="menuPresetBtn">Preset</button>
-      <button type="button" class="header-menu-btn" id="menuHelpBtn">Help</button>
+  <header class="topbar" id="topbar">
+    <nav class="menus">
+      <div class="menu"><span>File</span><div class="dropdown"><button data-action="import">Impor JSON…<kbd>Ctrl+O</kbd></button><button data-action="export">Ekspor JSON<kbd>Ctrl+E</kbd></button></div></div>
+      <div class="menu"><span>Edit</span><div class="dropdown"><button data-action="undo">Undo<kbd>Ctrl+Z</kbd></button><button data-action="redo">Redo<kbd>Ctrl+Y</kbd></button><button data-action="elev+">Elevasi +1<kbd>Ctrl+↑</kbd></button><button data-action="elev-">Elevasi −1<kbd>Ctrl+↓</kbd></button></div></div>
+      <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+−</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="fps">Monitor FPS<kbd>Alt+F</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+→</kbd></button><button data-action="grid-">Luas −2<kbd>Ctrl+←</kbd></button></div></div>
+      <div class="menu"><span>Preset</span><div class="dropdown"><button data-action="preset1">1 — Datar<kbd>Ctrl+1</kbd></button><button data-action="preset2">2 — Undakan Depan<kbd>Ctrl+2</kbd></button><button data-action="preset3">3 — Piramida<kbd>Ctrl+3</kbd></button><button data-action="preset4">4 — Terasering<kbd>Ctrl+4</kbd></button><button data-action="preset5">5 — Acak<kbd>Ctrl+5</kbd></button></div></div>
+      <div class="menu"><span>Help</span><div class="dropdown"><button data-action="keys">Tampilkan/Sembunyikan Pintasan<kbd></kbd></button></div></div>
     </nav>
-    <div class="header-icons" aria-label="Aksi Cepat">
-      <button type="button" class="header-icon-btn" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M5 4L2 7l3 3"/><path d="M2.5 7h7.5a3.5 3.5 0 0 1 0 7H8"/></svg></button>
-      <button type="button" class="header-icon-btn" id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 16 16"><path d="M11 4l3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 0 0 0 7h2"/></svg></button>
-      <button type="button" class="header-icon-btn" id="btnResetCam" title="Reset Kamera (Ctrl+0)" aria-label="Reset Kamera"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5L3 6"/><path d="M3 3v3h3"/></svg></button>
-      <button type="button" class="header-icon-btn" id="btnImport" title="Impor JSON (Ctrl+O)" aria-label="Impor JSON"><svg viewBox="0 0 16 16"><path d="M8 2v8"/><path d="M5 7l3 3 3-3"/><path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/></svg></button>
-      <button type="button" class="header-icon-btn" id="btnExport" title="Ekspor JSON (Ctrl+E)" aria-label="Ekspor JSON"><svg viewBox="0 0 16 16"><path d="M8 10V2"/><path d="M5 5l3-3 3 3"/><path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/></svg></button>
+    <div class="tools">
+      <button data-action="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16"><path d="M6 4 3 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8"/></svg></button>
+      <button data-action="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 16 16"><path d="M10 4l3 3-3 3M13 7H6.5a3.5 3.5 0 0 0 0 7H8"/></svg></button>
+      <button data-action="reset" title="Reset Tampilan (Ctrl+0)"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5"/></svg></button>
+      <button data-action="export" title="Ekspor JSON (Ctrl+E)"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg></button>
+      <button data-action="import" title="Impor JSON (Ctrl+O)"><svg viewBox="0 0 16 16"><path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M3 13.5h10"/></svg></button>
     </div>
   </header>
 
-  <aside class="hud-panel" aria-label="Statistik Engine">
-    <div class="hud-row"><span class="hud-label">Engine</span><span class="hud-value" id="fpsStat">Idle</span></div>
-    <div class="hud-row"><span class="hud-label">Preset</span><span class="hud-value" id="presetName">1 — Datar</span></div>
-    <div class="hud-row"><span class="hud-label">Luas Bidang</span><span class="hud-value" id="gridStat">9×9 (81 tile)</span></div>
-    <div class="hud-row"><span class="hud-label">Culling</span><span class="hud-value" id="cullStat">81 / 81 tile (100%)</span></div>
-    <div class="hud-row"><span class="hud-label">Zoom</span><span class="hud-value" id="zoomStat">100% (Tile 64×32px)</span></div>
-    <div class="hud-row"><span class="hud-label">Garis Terender</span><span class="hud-value" id="lineCount">20</span></div>
-    <div class="hud-row"><span class="hud-label">Riwayat</span><span class="hud-value" id="historyStat">Undo 0 / Redo 0</span></div>
-    <div class="hud-row"><span class="hud-label">Hover</span><span class="hud-value" id="hoverInfo">-</span></div>
-    <div class="hud-row"><span class="hud-label">Tile Aktif</span><span class="hud-value" id="activeInfo">0 dipilih</span></div>
+  <div class="hud-stats">
+    <div><span>Engine</span><strong id="fpsStat">Idle (0.0 ms)</strong></div>
+    <div><span>Preset</span><strong id="presetName">1 — Datar</strong></div>
+    <div><span>Luas Bidang</span><strong id="gridStat">9×9 (81 tile)</strong></div>
+    <div><span>Culling</span><strong id="cullStat">81 / 81 tile (100%)</strong></div>
+    <div><span>Zoom</span><strong id="zoomStat">100% (Tile 64×32px)</strong></div>
+    <div><span>Garis Terender</span><strong id="lineCount">20</strong></div>
+    <div><span>Riwayat</span><strong id="historyStat">Undo 0 / Redo 0</strong></div>
+    <div><span>Hover</span><strong id="hoverInfo">-</strong></div>
+    <div><span>Tile Aktif</span><strong id="activeInfo">0 dipilih</strong></div>
     <div class="hud-status" id="statusMsg"></div>
-  </aside>
+  </div>
 
-  <footer class="app-footer">
+  <div class="hud-keys" id="hudKeys">
     Ctrl+1–5 Preset · Ctrl+←/→ Luas ±2 (Shift ±50) · Scroll Zoom · Klik Kanan/Tengah, Spasi+Drag, atau WASD untuk Pan · Ctrl+0 Reset<br />
-    Klik/Shift+Klik/Drag Pilih · Ctrl+↑/↓ Elevasi · Ctrl+Z/Y Undo/Redo · Ctrl+E/O atau Drop untuk JSON
-  </footer>
+    Klik/Shift+Klik/Drag Pilih · Ctrl+↑/↓ Elevasi · Ctrl+Z/Y Undo/Redo · Ctrl+E/O atau Drop untuk JSON · Alt+F Monitor FPS
+  </div>
 
   <input type="file" id="jsonFileInput" accept=".json,application/json" style="display: none" />
 
   <svg id="isoSvg" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <mask id="selectionStrokeMask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
-        <rect id="selectionMaskBounds" fill="white" x="0" y="0" width="0" height="0" />
-        <path id="selectionMaskShape" fill="black" fill-rule="nonzero" d="" />
-      </mask>
-    </defs>
     <g id="viewportGroup">
-      <!-- Titik kisi isometrik di luar bidang terrain -->
-      <path
-        id="outsideDotPattern"
-        fill="rgba(212, 214, 216, 0.16)"
-        pointer-events="none"
-        d=""
-      />
       <!-- Lapisan garis medan hasil frustum culling -->
       <path
         id="terrainLines"
@@ -76,14 +63,15 @@
         pointer-events="none"
         d=""
       />
+      <!-- Garis tepi luar seluruh seleksi (lintas level, disambung garis tegak) -->
       <path
-        id="activeAreaOutline"
+        id="activeOutlinePath"
         fill="none"
         stroke="#60b2ff"
-        stroke-width="2.3"
+        stroke-width="1.35"
+        stroke-linecap="round"
         stroke-linejoin="round"
         vector-effect="non-scaling-stroke"
-        mask="url(#selectionStrokeMask)"
         pointer-events="none"
         d=""
       />
@@ -99,21 +87,18 @@
         visibility="hidden"
       />
       <!-- Sorotan tile hover -->
-      <path
+      <polygon
         id="hoverHighlight"
-        fill="#60b2ff"
-        fill-opacity="0.24"
-        stroke="#b4d9ff"
-        stroke-width="1.15"
-        stroke-linejoin="round"
+        fill="rgba(255, 255, 255, 0.07)"
+        stroke="#c8cacd"
+        stroke-width="0.9"
         vector-effect="non-scaling-stroke"
         pointer-events="none"
         visibility="hidden"
-        d=""
       />
     </g>
   </svg>
 
-  <script type="module" src="modules/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
