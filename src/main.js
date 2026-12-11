@@ -31,6 +31,7 @@
     const ctx = canvas.getContext("2d");
     const mapPreview = document.getElementById("mapPreview");
     const mapPreviewCtx = mapPreview.getContext("2d");
+    const mapPreviewButton = document.getElementById("mapPreviewButton");
     let showMapPreview = false;
     const terrainLayer = document.createElement("canvas");
     const terrainCtx = terrainLayer.getContext("2d");
@@ -346,9 +347,9 @@
         else mapPreviewCtx.lineTo(px, py);
       });
       mapPreviewCtx.closePath();
-      mapPreviewCtx.fillStyle = "rgba(96, 178, 255, 0.2)";
+      mapPreviewCtx.fillStyle = "rgba(96, 178, 255, 0.08)";
       mapPreviewCtx.fill();
-      mapPreviewCtx.strokeStyle = "#78beff";
+      mapPreviewCtx.strokeStyle = "rgba(120, 190, 255, 0.68)";
       mapPreviewCtx.lineWidth = 1.5;
       mapPreviewCtx.stroke();
       mapPreviewCtx.restore();
@@ -357,6 +358,7 @@
     function toggleMapPreview() {
       showMapPreview = !showMapPreview;
       mapPreview.classList.toggle("visible", showMapPreview);
+      mapPreviewButton.setAttribute("aria-pressed", String(showMapPreview));
       if (showMapPreview) paintMapPreview();
     }
 

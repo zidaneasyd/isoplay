@@ -31,6 +31,7 @@
     .menu > span { display: block; color: #c9ccd0; font-weight: 500; }
     .menu:hover > span, .menu:focus-within > span, .tools button:hover, .dropdown button:hover { background: #34363a; color: #fff; }
     .tools button { display: grid; place-items: center; padding: 5px; }
+    .tools button[aria-pressed="true"] { color: #78beff; background: rgba(96, 178, 255, 0.12); }
     .tools svg { width: 15px; height: 15px; display: block; cursor: inherit;
       fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .dropdown {
@@ -91,13 +92,13 @@
       z-index: 12;
       top: 44px;
       right: 16px;
-      width: 16.6667vw;
+      width: 25vw;
       height: auto;
       aspect-ratio: 2 / 1;
-      border: 1px solid rgba(160, 175, 190, 0.35);
+      border: 1px solid rgba(160, 175, 190, 0.2);
       border-radius: 5px;
-      background: rgba(14, 16, 19, 0.78);
-      box-shadow: 0 5px 18px rgba(0, 0, 0, 0.3);
+      background: rgba(14, 16, 19, 0.38);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.14);
       pointer-events: none;
     }
     .map-preview.visible { display: block; }
