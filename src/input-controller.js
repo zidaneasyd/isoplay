@@ -12,6 +12,11 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
       actions.exportSprite();
       return;
     }
+    if (e.ctrlKey && e.altKey && !e.metaKey && !e.repeat && e.code === "KeyM") {
+      e.preventDefault();
+      actions.toggleMapPreview();
+      return;
+    }
     if (e.altKey && e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       actions.toggleFpsMonitor();

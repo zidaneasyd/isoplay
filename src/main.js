@@ -29,6 +29,9 @@
 
     const canvas = document.getElementById("isoCanvas");
     const ctx = canvas.getContext("2d");
+    const mapPreview = document.getElementById("mapPreview");
+    const mapPreviewCtx = mapPreview.getContext("2d");
+    let showMapPreview = false;
     const terrainLayer = document.createElement("canvas");
     const terrainCtx = terrainLayer.getContext("2d");
     let terrainLayerDirty = true;
@@ -287,6 +290,74 @@
       drawPolygon(dragBoundingPoly, "rgba(120,190,255,0.08)", "#78beff", 1, [4, 3]);
       drawPolygon(hoverPoly, "rgba(255,255,255,0.07)", "#c8cacd", 0.9);
       ctx.restore();
+      if (showMapPreview) paintMapPreview();
+    }
+
+    function paintMapPreview() {
+      const dpr = window.devicePixelRatio || 1;
+      const width = mapPreview.clientWidth;
+      const height = mapPreview.clientHeight;
+      if (!width || !height) return;
+      const backingWidth = Math.round(width * dpr);
+      const backingHeight = Math.round(height * dpr);
+      if (mapPreview.width !== backingWidth || mapPreview.height !== backingHeight) {
+        mapPreview.width = backingWidth;
+        mapPreview.height = backingHeight;
+      }
+      mapPreviewCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mapPreviewCtx.clearRect(0, 0, width, height);
+
+      const pad = 9;
+      const scale = Math.min((width - 2 * pad) / (2 * appState.gridSize * HW),
+        (height - 2 * pad) / (2 * appState.gridSize * HH));
+      const mapX = originX => width / 2 + (originX - appState.originX) * scale;
+      const mapY = worldY => pad + (worldY - appState.originY) * scale;
+      const corner = (r, c) => ({
+        x: mapX(appState.originX + (r - c) * HW),
+        y: mapY(appState.originY + (r + c) * HH)
+      });
+      const outline = [corner(0, 0), corner(appState.gridSize, 0),
+        corner(appState.gridSize, appState.gridSize), corner(0, appState.gridSize)];
+      mapPreviewCtx.beginPath();
+      mapPreviewCtx.moveTo(outline[0].x, outline[0].y);
+      for (let i = 1; i < outline.length; i++) mapPreviewCtx.lineTo(outline[i].x, outline[i].y);
+      mapPreviewCtx.closePath();
+      mapPreviewCtx.fillStyle = "rgba(130, 150, 170, 0.08)";
+      mapPreviewCtx.fill();
+      mapPreviewCtx.strokeStyle = "rgba(190, 205, 220, 0.78)";
+      mapPreviewCtx.lineWidth = 1;
+      mapPreviewCtx.stroke();
+
+      mapPreviewCtx.save();
+      mapPreviewCtx.beginPath();
+      mapPreviewCtx.moveTo(outline[0].x, outline[0].y);
+      for (let i = 1; i < outline.length; i++) mapPreviewCtx.lineTo(outline[i].x, outline[i].y);
+      mapPreviewCtx.closePath();
+      mapPreviewCtx.clip();
+      mapPreviewCtx.beginPath();
+      const viewport = [[0, 0], [appState.viewportW, 0],
+        [appState.viewportW, appState.viewportH], [0, appState.viewportH]];
+      viewport.forEach(([sx, sy], i) => {
+        const x = (sx - appState.panX) / appState.zoom;
+        const y = (sy - appState.panY) / appState.zoom;
+        const px = mapX(x);
+        const py = mapY(y);
+        if (i === 0) mapPreviewCtx.moveTo(px, py);
+        else mapPreviewCtx.lineTo(px, py);
+      });
+      mapPreviewCtx.closePath();
+      mapPreviewCtx.fillStyle = "rgba(96, 178, 255, 0.2)";
+      mapPreviewCtx.fill();
+      mapPreviewCtx.strokeStyle = "#78beff";
+      mapPreviewCtx.lineWidth = 1.5;
+      mapPreviewCtx.stroke();
+      mapPreviewCtx.restore();
+    }
+
+    function toggleMapPreview() {
+      showMapPreview = !showMapPreview;
+      mapPreview.classList.toggle("visible", showMapPreview);
+      if (showMapPreview) paintMapPreview();
     }
 
     // =========================================================================
@@ -491,6 +562,7 @@
         exportMap: exportTerrainJSON,
         exportSprite,
         toggleWireframe,
+        toggleMapPreview,
         importMap: () => mapFileControls.openFilePicker(),
         resetCamera,
         zoomAtCenter: factor => zoomAtPoint(factor, appState.viewportW / 2, appState.viewportH / 2),
@@ -600,6 +672,7 @@
         keys: () => document.getElementById("hudKeys").classList.toggle("hidden"),
         fps: toggleFpsMonitor,
         wireframe: toggleWireframe,
+        "map-preview": toggleMapPreview,
         bake: exportSprite
       }
     });

@@ -85,3 +85,19 @@
       outline: 2px dashed #60b2ff;
       background-color: rgba(96, 178, 255, 0.04);
     }
+    .map-preview {
+      display: none;
+      position: fixed;
+      z-index: 12;
+      top: 44px;
+      right: 16px;
+      width: 16.6667vw;
+      height: auto;
+      aspect-ratio: 2 / 1;
+      border: 1px solid rgba(160, 175, 190, 0.35);
+      border-radius: 5px;
+      background: rgba(14, 16, 19, 0.78);
+      box-shadow: 0 5px 18px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
+    .map-preview.visible { display: block; }
