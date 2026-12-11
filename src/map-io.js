@@ -81,7 +81,14 @@ export function downloadTerrainJSON(payload, gridSize) {
   return { fileName, sizeKB: (blob.size / 1024).toFixed(1) };
 }
 
-export function bindMapFileControls({ canvas, jsonFileInput, onImportText, onReadError }) {
+export function bindMapFileControls({ canvas, jsonFileInput, onImportText, onImportImage, onReadError }) {
+  function isImageFile(file) {
+    return Boolean(file && (
+      file.type.startsWith("image/") ||
+      /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(file.name)
+    ));
+  }
+
   function handleImportedFile(file) {
     if (!file) return;
     file.text()
@@ -108,7 +115,11 @@ export function bindMapFileControls({ canvas, jsonFileInput, onImportText, onRea
     e.preventDefault();
     canvas.classList.remove("file-dragover");
     const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    handleImportedFile(file);
+    if (onImportImage && isImageFile(file)) {
+      onImportImage(file);
+    } else {
+      handleImportedFile(file);
+    }
   });
 
   return {
