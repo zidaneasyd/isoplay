@@ -16,7 +16,7 @@
     import { createAppState } from "./app-state.js";
     import { createRenderLoop } from "./render-loop.js";
     import { bindKeyboardInput } from "./input-controller.js";
-    import { createSvgRenderer } from "./svg-renderer.js";
+    import { createCanvasRenderer } from "./canvas-renderer.js";
     import { bindPointerInput } from "./pointer-controller.js";
     import { createStatusReporter, bindToolbar } from "./ui-controller.js";
 
@@ -27,13 +27,25 @@
     let pointerInput = null;
     let mapFileControls = null;
 
-    const svg = document.getElementById("isoSvg");
-    const viewportGroup = document.getElementById("viewportGroup");
-    const terrainPath = document.getElementById("terrainLines");
-    const activeAreaPath = document.getElementById("activeAreaPath");
-    const dragBoundingPoly = document.getElementById("dragBounding");
-    const hoverPoly = document.getElementById("hoverHighlight");
-    const activeOutlinePath = document.getElementById("activeOutlinePath");
+    const canvas = document.getElementById("isoCanvas");
+    const ctx = canvas.getContext("2d");
+    const terrainLayer = document.createElement("canvas");
+    const terrainCtx = terrainLayer.getContext("2d");
+    let terrainLayerDirty = true;
+    const makeShape = () => ({
+      attrs: {}, cachedPath: null, cachedD: null,
+      setAttribute(k, v) {
+        this.attrs[k] = String(v);
+        if (k === "d") { this.cachedPath = null; this.cachedD = null; }
+      },
+      getAttribute(k) { return this.attrs[k] || ""; }
+    });
+    const terrainPath = makeShape();
+    const activeAreaPath = makeShape();
+    const dragBoundingPoly = makeShape();
+    const hoverPoly = makeShape();
+    const activeOutlinePath = makeShape();
+    let showWireframe = true;
     const jsonFileInput = document.getElementById("jsonFileInput");
 
     const fpsStatEl = document.getElementById("fpsStat");
@@ -46,7 +58,7 @@
     const activeInfoEl = document.getElementById("activeInfo");
     const statusMsgEl = document.getElementById("statusMsg");
 
-    const svgRenderer = createSvgRenderer({
+    const terrainRenderer = createCanvasRenderer({
       terrainPath,
       lineCountEl,
       cullStatEl,
@@ -161,7 +173,7 @@
     }
 
     pointerInput = bindPointerInput({
-      svg,
+      canvas,
       getState: () => ({
         viewportW: appState.viewportW,
         viewportH: appState.viewportH,
@@ -205,9 +217,77 @@
     window.addEventListener("resize", () => {
       appState.viewportW = window.innerWidth;
       appState.viewportH = window.innerHeight;
+      resizeCanvas();
       appState.dirtyCamera = true;
       scheduleRender();
     });
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
+      canvas.style.width = `${window.innerWidth}px`;
+      canvas.style.height = `${window.innerHeight}px`;
+      terrainLayer.width = canvas.width;
+      terrainLayer.height = canvas.height;
+      terrainLayerDirty = true;
+    }
+
+    function drawPath(targetCtx, shape, fill, stroke, width, dash = []) {
+      const d = shape.getAttribute("d");
+      if (!d) return;
+      if (!shape.cachedPath || shape.cachedD !== d) {
+        shape.cachedPath = new Path2D(d);
+        shape.cachedD = d;
+      }
+      const p = shape.cachedPath;
+      if (fill) { targetCtx.fillStyle = fill; targetCtx.fill(p); }
+      if (stroke) {
+        targetCtx.strokeStyle = stroke;
+        targetCtx.lineWidth = width / appState.zoom;
+        targetCtx.lineCap = "round";
+        targetCtx.lineJoin = "round";
+        targetCtx.setLineDash(dash.map(v => v / appState.zoom));
+        targetCtx.stroke(p);
+        targetCtx.setLineDash([]);
+      }
+    }
+
+    function drawPolygon(shape, fill, stroke, width, dash = []) {
+      const pts = (shape.getAttribute("points") || "").trim().split(/[ ,]+/).map(Number);
+      if (pts.length < 6 || shape.getAttribute("visibility") === "hidden") return;
+      ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width / appState.zoom; ctx.setLineDash(dash.map(v => v / appState.zoom)); ctx.stroke(); ctx.setLineDash([]); }
+    }
+
+    function paintCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      if (terrainLayerDirty) {
+        terrainCtx.setTransform(1, 0, 0, 1, 0, 0);
+        terrainCtx.clearRect(0, 0, terrainLayer.width, terrainLayer.height);
+        if (showWireframe) {
+          terrainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          terrainCtx.save();
+          terrainCtx.translate(appState.panX, appState.panY);
+          terrainCtx.scale(appState.zoom, appState.zoom);
+          drawPath(terrainCtx, terrainPath, null, "#8e9093", 0.85);
+          terrainCtx.restore();
+        }
+        terrainLayerDirty = false;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, appState.viewportW, appState.viewportH);
+      ctx.drawImage(terrainLayer, 0, 0, appState.viewportW, appState.viewportH);
+      ctx.save(); ctx.translate(appState.panX, appState.panY); ctx.scale(appState.zoom, appState.zoom);
+      drawPath(ctx, activeAreaPath, "rgba(96,178,255,0.16)", null, 0);
+      drawPath(ctx, activeOutlinePath, null, "#60b2ff", 1.35);
+      drawPolygon(dragBoundingPoly, "rgba(120,190,255,0.08)", "#78beff", 1, [4, 3]);
+      drawPolygon(hoverPoly, "rgba(255,255,255,0.07)", "#c8cacd", 0.9);
+      ctx.restore();
+    }
 
     // =========================================================================
     // 6. RIWAYAT UNDO/REDO BERBASIS DELTA & SNAPSHOT HEMAT MEMORI
@@ -231,6 +311,106 @@
       showStatus(`Diekspor: ${fileName} (${sizeKB} KB)`);
     }
 
+    function toggleWireframe() {
+      showWireframe = !showWireframe;
+      terrainLayerDirty = true;
+      paintCanvas();
+      showStatus(`Wireframe ${showWireframe ? "aktif" : "disembunyikan"}`);
+    }
+
+    function exportSprite() {
+      const selected = appState.activeTiles.size > 0;
+      let rMin = 0, cMin = 0, rMax = appState.gridSize - 1, cMax = appState.gridSize - 1;
+      if (selected) {
+        rMin = cMin = Infinity; rMax = cMax = -Infinity;
+        for (const idx of appState.activeTiles) {
+          const r = Math.floor(idx / appState.gridSize), c = idx - r * appState.gridSize;
+          rMin = Math.min(rMin, r); rMax = Math.max(rMax, r); cMin = Math.min(cMin, c); cMax = Math.max(cMax, c);
+        }
+      }
+      const tileInBake = idx => !selected || appState.activeTiles.has(idx);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let r = rMin; r <= rMax; r++) for (let c = cMin; c <= cMax; c++) {
+        const idx = r * appState.gridSize + c;
+        if (!tileInBake(idx)) continue;
+        const z = appState.heightMap[idx];
+        for (const [u, v] of [[r, c], [r + 1, c], [r + 1, c + 1], [r, c + 1]]) {
+          const x = appState.originX + (u - v) * HW;
+          const y = appState.originY + (u + v) * HH;
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y - z * ELEVATION_HEIGHT);
+          maxY = Math.max(maxY, y);
+        }
+      }
+      const margin = 2;
+      minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+      const out = document.createElement("canvas");
+      const spriteScale = Math.min(1, 8192 / (maxX - minX), 8192 / (maxY - minY));
+      out.width = Math.max(1, Math.ceil((maxX - minX) * spriteScale));
+      out.height = Math.max(1, Math.ceil((maxY - minY) * spriteScale));
+      const bctx = out.getContext("2d");
+      bctx.clearRect(0, 0, out.width, out.height);
+      bctx.scale(spriteScale, spriteScale);
+      const basePoint = (u, v) => ({
+        x: appState.originX + (u - v) * HW - minX,
+        y: appState.originY + (u + v) * HH - minY
+      });
+      const drawWall = (start, end, topZ, lowerZ, shade) => {
+        if (topZ <= lowerZ) return;
+        const drop = (topZ - lowerZ) * ELEVATION_HEIGHT;
+        bctx.beginPath();
+        bctx.moveTo(start.x, start.y - topZ * ELEVATION_HEIGHT);
+        bctx.lineTo(end.x, end.y - topZ * ELEVATION_HEIGHT);
+        bctx.lineTo(end.x, end.y - topZ * ELEVATION_HEIGHT + drop);
+        bctx.lineTo(start.x, start.y - topZ * ELEVATION_HEIGHT + drop);
+        bctx.closePath();
+        const levelShade = Math.round(72 + topZ * 5);
+        bctx.fillStyle = `rgb(${levelShade - shade},${levelShade - 8},${levelShade + 5})`;
+        bctx.fill();
+      };
+
+      // Isometric painter order: far rows first, then the two visible front walls and tile top.
+      for (let depth = rMin + cMin; depth <= rMax + cMax; depth++) {
+        const rowStart = Math.max(rMin, depth - cMax);
+        const rowEnd = Math.min(rMax, depth - cMin);
+        for (let r = rowStart; r <= rowEnd; r++) {
+          const c = depth - r;
+          const idx = r * appState.gridSize + c;
+          if (!tileInBake(idx)) continue;
+          const z = appState.heightMap[idx];
+          const top = basePoint(r, c);
+          const right = basePoint(r + 1, c);
+          const bottom = basePoint(r + 1, c + 1);
+          const left = basePoint(r, c + 1);
+          const rowNeighbor = r + 1 < appState.gridSize ? idx + appState.gridSize : -1;
+          const colNeighbor = c + 1 < appState.gridSize ? idx + 1 : -1;
+          const rowBaseZ = rowNeighbor >= 0 && tileInBake(rowNeighbor) ? appState.heightMap[rowNeighbor] : 0;
+          const colBaseZ = colNeighbor >= 0 && tileInBake(colNeighbor) ? appState.heightMap[colNeighbor] : 0;
+
+          drawWall(right, bottom, z, rowBaseZ, 18);
+          drawWall(bottom, left, z, colBaseZ, 8);
+
+          const y = top.y - z * ELEVATION_HEIGHT;
+          bctx.beginPath();
+          bctx.moveTo(top.x, y);
+          bctx.lineTo(right.x, right.y - z * ELEVATION_HEIGHT);
+          bctx.lineTo(bottom.x, bottom.y - z * ELEVATION_HEIGHT);
+          bctx.lineTo(left.x, left.y - z * ELEVATION_HEIGHT);
+          bctx.closePath();
+          const shade = Math.round(105 + z * 7);
+          bctx.fillStyle = `rgb(${shade - 17},${shade},${shade + 16})`;
+          bctx.fill();
+        }
+      }
+      out.toBlob(blob => {
+        if (!blob) { showStatus("Gagal membuat PNG.", true); return; }
+        const link = document.createElement("a"), url = URL.createObjectURL(blob);
+        link.href = url; link.download = `iso-sprite-${selected ? "selection" : `${appState.gridSize}x${appState.gridSize}`}.png`;
+        link.click(); URL.revokeObjectURL(url);
+        showStatus(`Sprite PNG diekspor (${(blob.size / 1024).toFixed(1)} KB)`);
+      }, "image/png");
+    }
+
     function importTerrainJSONText(rawText, fileName = "map.json") {
       let imported;
       try {
@@ -245,7 +425,7 @@
     }
 
     mapFileControls = bindMapFileControls({
-      svg,
+      canvas,
       jsonFileInput,
       onImportText: importTerrainJSONText,
       onReadError: () => showStatus("Gagal membaca file JSON.", true)
@@ -299,7 +479,7 @@
     }
 
     bindKeyboardInput({
-      svg,
+      canvas,
       inputState: appState.inputState,
       actions: {
         toggleFpsMonitor,
@@ -309,6 +489,8 @@
         undo: performUndo,
         redo: performRedo,
         exportMap: exportTerrainJSON,
+        exportSprite,
+        toggleWireframe,
         importMap: () => mapFileControls.openFilePicker(),
         resetCamera,
         zoomAtCenter: factor => zoomAtPoint(factor, appState.viewportW / 2, appState.viewportH / 2),
@@ -338,7 +520,7 @@
     }
 
     function renderFrame() {
-      svgRenderer.setState({
+      terrainRenderer.setState({
         gridSize: appState.gridSize,
         heightMap: appState.heightMap,
         currentMaxHeight: appState.currentMaxHeight,
@@ -350,7 +532,6 @@
       });
 
       if (appState.dirtyCamera) {
-        viewportGroup.setAttribute("transform", `translate(${appState.panX} ${appState.panY}) scale(${appState.zoom})`);
         const pct = Math.round(appState.zoom * 100);
         const wPx = Math.round(TILE_WIDTH * appState.zoom * 10) / 10;
         const hPx = Math.round(TILE_HEIGHT * appState.zoom * 10) / 10;
@@ -358,6 +539,7 @@
       }
 
       const cameraOrTerrainChanged = appState.dirtyCamera || appState.dirtyTerrain || !appState.cachedFrustum;
+      if (cameraOrTerrainChanged) terrainLayerDirty = true;
       if (cameraOrTerrainChanged) {
         appState.cachedFrustum = computeVisibleFrustum();
       }
@@ -366,7 +548,7 @@
       if (cameraOrTerrainChanged) {
         const cullSignature = `${frustum.rMin},${frustum.rMax},${frustum.cMin},${frustum.cMax}`;
         if (appState.dirtyTerrain || cullSignature !== appState.lastCullSignature) {
-          svgRenderer.rebuildTerrainMesh(frustum);
+          terrainRenderer.rebuildTerrainMesh(frustum);
           appState.lastCullSignature = cullSignature;
           appState.dirtyTerrain = false;
           appState.dirtySelection = true;
@@ -374,14 +556,16 @@
       }
 
       if (appState.dirtySelection) {
-        svgRenderer.renderActiveAreaPolygons(frustum);
+        terrainRenderer.renderActiveAreaPolygons(frustum);
         appState.dirtySelection = false;
       }
 
       if (appState.dirtyHover) {
-        svgRenderer.updateHoverVisual();
+        terrainRenderer.updateHoverVisual();
         appState.dirtyHover = false;
       }
+
+      paintCanvas();
 
       appState.dirtyCamera = false;
     }
@@ -391,10 +575,10 @@
       update,
       renderFrame,
       onFpsUpdate: fps => {
-        fpsStatEl.textContent = `${fps} FPS (${svgRenderer.getLastRebuildMs().toFixed(1)} ms)`;
+        fpsStatEl.textContent = `${fps} FPS (${terrainRenderer.getLastRebuildMs().toFixed(1)} ms)`;
       },
       onIdle: () => {
-        fpsStatEl.textContent = `Idle (${svgRenderer.getLastRebuildMs().toFixed(1)} ms)`;
+        fpsStatEl.textContent = `Idle (${terrainRenderer.getLastRebuildMs().toFixed(1)} ms)`;
       }
     });
 
@@ -414,7 +598,9 @@
         zoomin: () => zoomAtPoint(1.25, appState.viewportW / 2, appState.viewportH / 2),
         zoomout: () => zoomAtPoint(0.8, appState.viewportW / 2, appState.viewportH / 2),
         keys: () => document.getElementById("hudKeys").classList.toggle("hidden"),
-        fps: toggleFpsMonitor
+        fps: toggleFpsMonitor,
+        wireframe: toggleWireframe,
+        bake: exportSprite
       }
     });
 
@@ -425,6 +611,7 @@
     });
 
     updateGridMetrics();
+    resizeCanvas();
     recomputeMaxHeight();
     updateHistoryHud();
     scheduleRender();

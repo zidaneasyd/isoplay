@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Isometric Wireframe Engine - Tahap 4 (Delta Undo/Redo & RLE JSON)</title>
+  <title>Isometric Canvas Engine</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
     <nav class="menus">
       <div class="menu"><span>File</span><div class="dropdown"><button data-action="import">Impor JSON…<kbd>Ctrl+O</kbd></button><button data-action="export">Ekspor JSON<kbd>Ctrl+E</kbd></button></div></div>
       <div class="menu"><span>Edit</span><div class="dropdown"><button data-action="undo">Undo<kbd>Ctrl+Z</kbd></button><button data-action="redo">Redo<kbd>Ctrl+Y</kbd></button><button data-action="elev+">Elevasi +1<kbd>Ctrl+↑</kbd></button><button data-action="elev-">Elevasi −1<kbd>Ctrl+↓</kbd></button></div></div>
-      <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+−</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="fps">Monitor FPS<kbd>Alt+F</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+→</kbd></button><button data-action="grid-">Luas −2<kbd>Ctrl+←</kbd></button></div></div>
+      <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+−</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="wireframe">Toggle Wireframe<kbd>Ctrl+Alt+W</kbd></button><button data-action="bake">Ekspor Sprite PNG<kbd>Ctrl+Alt+P</kbd></button><button data-action="fps">Monitor FPS<kbd>Alt+F</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+→</kbd></button><button data-action="grid-">Luas −2<kbd>Ctrl+←</kbd></button></div></div>
       <div class="menu"><span>Preset</span><div class="dropdown"><button data-action="preset1">1 — Datar<kbd>Ctrl+1</kbd></button><button data-action="preset2">2 — Undakan Depan<kbd>Ctrl+2</kbd></button><button data-action="preset3">3 — Piramida<kbd>Ctrl+3</kbd></button><button data-action="preset4">4 — Terasering<kbd>Ctrl+4</kbd></button><button data-action="preset5">5 — Acak<kbd>Ctrl+5</kbd></button></div></div>
       <div class="menu"><span>Help</span><div class="dropdown"><button data-action="keys">Tampilkan/Sembunyikan Pintasan<kbd></kbd></button></div></div>
     </nav>
@@ -44,60 +44,7 @@
 
   <input type="file" id="jsonFileInput" accept=".json,application/json" style="display: none" />
 
-  <svg id="isoSvg" xmlns="http://www.w3.org/2000/svg">
-    <g id="viewportGroup">
-      <!-- Lapisan garis medan hasil frustum culling -->
-      <path
-        id="terrainLines"
-        fill="none"
-        stroke="#8e9093"
-        stroke-width="0.85"
-        stroke-linecap="round"
-        vector-effect="non-scaling-stroke"
-      />
-      <!-- Satu node <path> tunggal untuk seluruh kontur seleksi aktif -->
-      <path
-        id="activeAreaPath"
-        fill="rgba(96, 178, 255, 0.16)"
-        fill-rule="nonzero"
-        pointer-events="none"
-        d=""
-      />
-      <!-- Garis tepi luar seluruh seleksi (lintas level, disambung garis tegak) -->
-      <path
-        id="activeOutlinePath"
-        fill="none"
-        stroke="#60b2ff"
-        stroke-width="1.35"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        vector-effect="non-scaling-stroke"
-        pointer-events="none"
-        d=""
-      />
-      <!-- Bounding isometrik saat drag -->
-      <polygon
-        id="dragBounding"
-        fill="rgba(120, 190, 255, 0.08)"
-        stroke="#78beff"
-        stroke-width="1"
-        stroke-dasharray="4 3"
-        vector-effect="non-scaling-stroke"
-        pointer-events="none"
-        visibility="hidden"
-      />
-      <!-- Sorotan tile hover -->
-      <polygon
-        id="hoverHighlight"
-        fill="rgba(255, 255, 255, 0.07)"
-        stroke="#c8cacd"
-        stroke-width="0.9"
-        vector-effect="non-scaling-stroke"
-        pointer-events="none"
-        visibility="hidden"
-      />
-    </g>
-  </svg>
+  <canvas id="isoCanvas" aria-label="Isometric terrain editor"></canvas>
 
   <script type="module" src="./src/main.js"></script>
 </body>

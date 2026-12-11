@@ -1,7 +1,7 @@
 import { HW, HH, ELEVATION_HEIGHT } from "./config.js";
 import { screenToWorld, projectToGridClamped, pickTile } from "./geometry.js";
 
-export function bindPointerInput({ svg, targetWindow = window, getState, actions }) {
+export function bindPointerInput({ canvas, targetWindow = window, getState, actions }) {
   let isSelecting = false;
   let hasDraggedSelection = false;
   let shiftOnDown = false;
@@ -30,16 +30,16 @@ export function bindPointerInput({ svg, targetWindow = window, getState, actions
     actions.dragBoundingPoly.setAttribute("visibility", "visible");
   }
 
-  svg.addEventListener("wheel", e => {
+  canvas.addEventListener("wheel", e => {
     e.preventDefault();
     const zoomIntensity = e.ctrlKey ? 0.015 : 0.0015;
     const factor = Math.exp(-e.deltaY * zoomIntensity);
     actions.zoomAtPoint(factor, e.clientX, e.clientY);
   }, { passive: false });
 
-  svg.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
 
-  svg.addEventListener("pointerdown", e => {
+  canvas.addEventListener("pointerdown", e => {
     const state = getState();
     const pt = screenToWorld(e.clientX, e.clientY, state);
     const hit = pickTile(pt.x, pt.y, state, { HW, HH, ELEVATION_HEIGHT });
@@ -49,7 +49,7 @@ export function bindPointerInput({ svg, targetWindow = window, getState, actions
       hasDraggedSelection = false;
       panStartScreen = { x: e.clientX, y: e.clientY };
       panStartOffset = { x: state.panX, y: state.panY };
-      svg.classList.add("panning");
+      canvas.classList.add("panning");
       actions.markHoverDirty();
       return;
     }
@@ -67,7 +67,7 @@ export function bindPointerInput({ svg, targetWindow = window, getState, actions
     actions.scheduleRender();
   });
 
-  svg.addEventListener("pointermove", e => {
+  canvas.addEventListener("pointermove", e => {
     if (isPanning) {
       const dx = e.clientX - panStartScreen.x;
       const dy = e.clientY - panStartScreen.y;
@@ -125,7 +125,7 @@ export function bindPointerInput({ svg, targetWindow = window, getState, actions
       }
       isPanning = false;
       hasDraggedSelection = false;
-      svg.classList.remove("panning");
+      canvas.classList.remove("panning");
       actions.markHoverDirty();
       return;
     }
@@ -153,7 +153,7 @@ export function bindPointerInput({ svg, targetWindow = window, getState, actions
     actions.scheduleRender();
   });
 
-  svg.addEventListener("pointerleave", () => {
+  canvas.addEventListener("pointerleave", () => {
     if (getState().hoveredTile !== null) actions.setHoveredTile(null);
   });
 

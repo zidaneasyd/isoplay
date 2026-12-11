@@ -22,9 +22,11 @@ Lalu buka `http://localhost:8000` di browser.
 - `src/history.js` mengelola stack undo/redo dan batas memori riwayat.
 - `src/render-loop.js` mengatur render-on-demand dan pembaruan FPS.
 - `src/input-controller.js` menghubungkan keyboard ke perintah aplikasi.
-- `src/svg-renderer.js` menggambar garis medan dan kontur/outline seleksi ke SVG.
+- `src/canvas-renderer.js` membangun geometri terrain, kontur/outline seleksi, dan hover untuk dirender pada Canvas.
 - `src/pointer-controller.js` menangani zoom, pan, hover, dan seleksi pointer.
 - `src/map-io.js` membuat dan memvalidasi format JSON peta, serta mengelola unduh/pilih/drop berkas.
 - `src/ui-controller.js` mengelola pesan status dan delegasi aksi toolbar.
 - `src/terrain-controller.js` menjalankan operasi preset, resize, elevasi, impor, undo, dan redo.
 - `src/app-state.js` menjadi sumber state bersama untuk data medan, kamera, render, dan input.
+
+Canvas utama memakai backing store HiDPI dan mempertahankan pemrosesan terrain, culling, seleksi, serta riwayat data yang sama. Menu View menyediakan toggle wireframe dan ekspor PNG untuk seleksi aktif atau seluruh grid, termasuk sisi vertikal pada perubahan elevasi dan tepi hasil potongan seleksi.

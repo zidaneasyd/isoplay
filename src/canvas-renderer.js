@@ -6,7 +6,7 @@ import {
   isSouthwestOccluded as testSouthwestOccluded
 } from "./geometry.js";
 
-export function createSvgRenderer(elements) {
+export function createCanvasRenderer(elements) {
   const {
     terrainPath, lineCountEl, cullStatEl, activeAreaPath, activeOutlinePath,
     activeInfoEl, hoverPoly, hoverInfoEl

@@ -81,7 +81,7 @@ export function downloadTerrainJSON(payload, gridSize) {
   return { fileName, sizeKB: (blob.size / 1024).toFixed(1) };
 }
 
-export function bindMapFileControls({ svg, jsonFileInput, onImportText, onReadError }) {
+export function bindMapFileControls({ canvas, jsonFileInput, onImportText, onReadError }) {
   function handleImportedFile(file) {
     if (!file) return;
     file.text()
@@ -97,16 +97,16 @@ export function bindMapFileControls({ svg, jsonFileInput, onImportText, onReadEr
 
   window.addEventListener("dragover", e => {
     e.preventDefault();
-    svg.classList.add("file-dragover");
+    canvas.classList.add("file-dragover");
   });
 
   window.addEventListener("dragleave", e => {
-    if (e.relatedTarget === null) svg.classList.remove("file-dragover");
+    if (e.relatedTarget === null) canvas.classList.remove("file-dragover");
   });
 
   window.addEventListener("drop", e => {
     e.preventDefault();
-    svg.classList.remove("file-dragover");
+    canvas.classList.remove("file-dragover");
     const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     handleImportedFile(file);
   });

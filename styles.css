@@ -8,7 +8,7 @@
       height: 100%;
       background-color: #212021;
       color: #d4d6d8;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
       overflow: hidden;
       user-select: none;
     }
@@ -26,20 +26,30 @@
     .menu { position: relative; }
     .menu > span, .tools button, .dropdown button {
       background: none; border: 0; color: inherit; font: inherit;
-      padding: 5px 9px; border-radius: 4px; cursor: default;
+      padding: 5px 9px; border-radius: 4px; cursor: pointer;
     }
-    .menu:hover > span, .tools button:hover, .dropdown button:hover { background: #34363a; color: #fff; }
+    .menu > span { display: block; color: #c9ccd0; font-weight: 500; }
+    .menu:hover > span, .menu:focus-within > span, .tools button:hover, .dropdown button:hover { background: #34363a; color: #fff; }
     .tools button { display: grid; place-items: center; padding: 5px; }
     .tools svg { width: 15px; height: 15px; display: block; cursor: inherit;
       fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .dropdown {
       display: none; position: absolute; top: 100%; left: 0; min-width: 210px;
       padding: 4px; background: #2b2d31; border: 1px solid #3a3c41; border-radius: 6px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
-    .menu:hover .dropdown { display: block; }
-    .dropdown button { display: flex; justify-content: space-between; width: 100%; text-align: left; gap: 16px; }
-    .dropdown kbd { font: inherit; color: #7c8085; }
+    .menu:hover .dropdown, .menu:focus-within .dropdown { display: block; }
+    .dropdown button {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 28px; width: 100%; padding: 5px 9px; text-align: left; gap: 16px;
+      border-radius: 4px; color: #d4d6d8; font-size: 12px; font-weight: 400;
+    }
+    .dropdown button + button { margin-top: 1px; }
+    .dropdown kbd {
+      flex: none; padding: 1px 4px; border: 1px solid #41444a;
+      border-radius: 3px; background: #25272a;
+      color: #92979e; font: 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
     .hud-stats {
       position: fixed; top: 44px; left: 16px; width: 260px; z-index: 10;
       pointer-events: none; font-size: 11px; line-height: 1.5; color: #7c8085;
@@ -55,22 +65,23 @@
       font-size: 10.5px; line-height: 1.6; color: #5f6267;
     }
     .hud-keys.hidden { display: none; }
-    svg {
+    #isoCanvas {
       width: 100vw;
       height: 100vh;
       display: block;
       cursor: crosshair;
+      touch-action: none;
       outline: 2px solid transparent;
       outline-offset: -6px;
       transition: outline-color 0.15s ease;
     }
-    svg.pan-ready {
+    #isoCanvas.pan-ready {
       cursor: grab;
     }
-    svg.panning {
+    #isoCanvas.panning {
       cursor: grabbing;
     }
-    svg.file-dragover {
+    #isoCanvas.file-dragover {
       outline: 2px dashed #60b2ff;
       background-color: rgba(96, 178, 255, 0.04);
     }

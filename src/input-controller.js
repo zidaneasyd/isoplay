@@ -1,7 +1,17 @@
-export function bindKeyboardInput({ targetWindow = window, svg, inputState, actions }) {
+export function bindKeyboardInput({ targetWindow = window, canvas, inputState, actions }) {
   const { heldKeys } = inputState;
 
   targetWindow.addEventListener("keydown", e => {
+    if (e.ctrlKey && e.altKey && !e.metaKey && !e.repeat && e.code === "KeyW") {
+      e.preventDefault();
+      actions.toggleWireframe();
+      return;
+    }
+    if (e.ctrlKey && e.altKey && !e.metaKey && !e.repeat && e.code === "KeyP") {
+      e.preventDefault();
+      actions.exportSprite();
+      return;
+    }
     if (e.altKey && e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       actions.toggleFpsMonitor();
@@ -9,7 +19,7 @@ export function bindKeyboardInput({ targetWindow = window, svg, inputState, acti
     }
     if (e.code === "Space" && !e.repeat && !e.ctrlKey && !e.metaKey) {
       inputState.isSpacePressed = true;
-      svg.classList.add("pan-ready");
+      canvas.classList.add("pan-ready");
       return;
     }
 
@@ -67,15 +77,15 @@ export function bindKeyboardInput({ targetWindow = window, svg, inputState, acti
     heldKeys.delete(e.code);
     if (e.code === "Space") {
       inputState.isSpacePressed = false;
-      svg.classList.remove("pan-ready");
+      canvas.classList.remove("pan-ready");
     }
   });
 
   targetWindow.addEventListener("blur", () => {
     heldKeys.clear();
     inputState.isSpacePressed = false;
-    svg.classList.remove("pan-ready");
-    svg.classList.remove("file-dragover");
+    canvas.classList.remove("pan-ready");
+    canvas.classList.remove("file-dragover");
     actions.flushPendingResize();
   });
 }
