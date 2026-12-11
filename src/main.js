@@ -4,7 +4,8 @@
       RESIZE_REPEAT_INTERVAL_MS
     } from "./config.js";
     import {
-      computeVisibleFrustum as getVisibleFrustum
+      computeVisibleFrustum as getVisibleFrustum,
+      screenToWorld
     } from "./geometry.js";
     import {
       createTerrainPayload,
@@ -13,6 +14,7 @@
       bindMapFileControls
     } from "./map-io.js";
     import { createTerrainController } from "./terrain-controller.js";
+    import { createSpriteController } from "./sprite-controller.js";
     import { createAppState } from "./app-state.js";
     import { createRenderLoop } from "./render-loop.js";
     import { bindKeyboardInput } from "./input-controller.js";
@@ -50,7 +52,8 @@
     const activeOutlinePath = makeShape();
     let showWireframe = true;
     const jsonFileInput = document.getElementById("jsonFileInput");
-
+    const modeSwitch = document.getElementById("modeSwitch");
+    const spriteFileInput = document.getElementById("spriteFileInput");
     const fpsStatEl = document.getElementById("fpsStat");
     const presetNameEl = document.getElementById("presetName");
     const gridStatEl = document.getElementById("gridStat");
@@ -59,7 +62,205 @@
     const lineCountEl = document.getElementById("lineCount");
     const historyStatEl = document.getElementById("historyStat");
     const activeInfoEl = document.getElementById("activeInfo");
+    const spriteInfoEl = document.getElementById("spriteInfo");
     const statusMsgEl = document.getElementById("statusMsg");
+    const hudKeysEl = document.getElementById("hudKeys");
+    const PLANE_KEYS_HINT = hudKeysEl.innerHTML;
+    const SPRITE_KEYS_HINT = "Drag Sprite untuk Geser Snap Iso (Shift+Drag: Bebas 1px) · Shift+Panah Geser 1px · Del Hapus Sprite · Esc Batal Pilih<br />Scroll Zoom · Drag Kosong, Klik Kanan/Tengah, Spasi+Drag, atau WASD/Panah untuk Pan · Ctrl+Z/Y Undo/Redo · Ctrl+0 Reset";
+
+    let spriteMode = false;
+    let lastPointerClientPos = null;
+    const spriteController = createSpriteController({
+      onHistoryChange: () => {
+        updateHistoryHud();
+        updateModeActions();
+      }
+    });
+
+    function updateSpriteCursor(worldPoint = null) {
+      if (!spriteMode) {
+        canvas.style.cursor = "";
+        return;
+      }
+      if (pointerInput?.isPanning || appState.inputState.isSpacePressed) {
+        canvas.style.cursor = "";
+        return;
+      }
+      if (spriteController.isDragging()) {
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+      const pt = worldPoint ?? (
+        lastPointerClientPos
+          ? screenToWorld(lastPointerClientPos.x, lastPointerClientPos.y, appState)
+          : null
+      );
+      canvas.style.cursor = pt && spriteController.isPointInside(pt.x, pt.y) ? "grab" : "default";
+    }
+
+    function updateSpriteHud() {
+      const sprite = spriteController.getSprite();
+      spriteInfoEl.textContent = sprite
+        ? `${sprite.width}×${sprite.height}px (${sprite.x}, ${sprite.y})`
+        : "-";
+      updateModeActions();
+    }
+
+    function updateModeActions() {
+      const hasSprite = Boolean(spriteController.getSprite());
+      const undoCount = spriteMode ? spriteController.undoCount : terrainController.undoCount;
+      const redoCount = spriteMode ? spriteController.redoCount : terrainController.redoCount;
+      document.querySelectorAll('[data-action="elev+"], [data-action="elev-"], [data-action="grid+"], [data-action="grid-"], [data-action^="preset"]').forEach(button => {
+        button.disabled = spriteMode;
+      });
+      document.querySelectorAll('[data-action="delete-sprite"]').forEach(button => {
+        button.disabled = !(spriteMode && hasSprite);
+      });
+      document.querySelectorAll('[data-action="undo"]').forEach(button => {
+        button.disabled = undoCount === 0;
+      });
+      document.querySelectorAll('[data-action="redo"]').forEach(button => {
+        button.disabled = redoCount === 0;
+      });
+    }
+
+    function setEditorMode(mode) {
+      const nextSpriteMode = mode === "sprite";
+      if (nextSpriteMode && !spriteMode) {
+        flushPendingResize();
+      }
+      spriteMode = nextSpriteMode;
+      spriteController.setMode(spriteMode);
+      modeSwitch.querySelectorAll("[data-mode]").forEach(button => {
+        const active = button.dataset.mode === (spriteMode ? "sprite" : "plane");
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      hudKeysEl.innerHTML = spriteMode ? SPRITE_KEYS_HINT : PLANE_KEYS_HINT;
+      appState.hoveredTile = null;
+      appState.dirtyHover = true;
+      updateHistoryHud();
+      updateSpriteHud();
+      updateSpriteCursor();
+      scheduleRender();
+    }
+
+    modeSwitch.addEventListener("mousedown", event => event.preventDefault());
+    modeSwitch.addEventListener("click", event => {
+      const option = event.target.closest("[data-mode]");
+      if (!option) return;
+      setEditorMode(option.dataset.mode);
+    });
+
+    async function loadSpriteImage(file) {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const img = new Image();
+          img.decoding = "async";
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objectUrl;
+          });
+          return img;
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      }
+    }
+
+    async function importSpriteFile(file) {
+      if (!file) return;
+      try {
+        const bitmap = await loadSpriteImage(file);
+        const width = bitmap.naturalWidth || bitmap.width;
+        const height = bitmap.naturalHeight || bitmap.height;
+        if (!width || !height) {
+          throw new Error("Dimensi gambar tidak valid.");
+        }
+        setEditorMode("sprite");
+        const sprite = spriteController.importSprite({ bitmap, name: file.name, width, height });
+        updateSpriteHud();
+        updateHistoryHud();
+        updateSpriteCursor();
+        showStatus(`Sprite diimpor: ${file.name} (${sprite.width}×${sprite.height}px)`);
+        scheduleRender();
+      } catch {
+        showStatus("Gagal membaca file gambar.", true);
+      }
+    }
+
+    spriteFileInput.addEventListener("change", async () => {
+      const file = spriteFileInput.files?.[0];
+      spriteFileInput.value = "";
+      await importSpriteFile(file);
+    });
+
+    const captureSpritePointer = event => {
+      lastPointerClientPos = { x: event.clientX, y: event.clientY };
+      if (!spriteMode) return;
+      if (event.type === "pointerdown") {
+        if (event.button !== 0 || pointerInput?.isPanning || appState.inputState.isSpacePressed) return;
+        const point = screenToWorld(event.clientX, event.clientY, appState);
+        if (!spriteController.isPointInside(point.x, point.y)) {
+          if (spriteController.setSelected(false)) {
+            updateSpriteHud();
+            scheduleRender();
+          }
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        spriteController.beginDrag(point.x, point.y);
+        canvas.setPointerCapture(event.pointerId);
+        updateSpriteCursor(point);
+        updateSpriteHud();
+        scheduleRender();
+      } else if (event.type === "pointermove") {
+        const point = screenToWorld(event.clientX, event.clientY, appState);
+        if (spriteController.isDragging()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (spriteController.updateDrag(point.x, point.y, { freeMove: event.shiftKey })) {
+            updateSpriteHud();
+            scheduleRender();
+          }
+        } else {
+          updateSpriteCursor(point);
+        }
+      } else if (event.type === "pointerup" || event.type === "pointercancel") {
+        if (!spriteController.isDragging()) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const moved = spriteController.endDrag();
+        if (canvas.hasPointerCapture?.(event.pointerId)) {
+          canvas.releasePointerCapture(event.pointerId);
+        }
+        updateSpriteCursor(screenToWorld(event.clientX, event.clientY, appState));
+        if (moved) {
+          updateSpriteHud();
+        }
+        scheduleRender();
+      }
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+      canvas.addEventListener(type, captureSpritePointer, { capture: true, passive: false });
+    }
+    canvas.addEventListener("pointerleave", () => {
+      lastPointerClientPos = null;
+      if (spriteMode && !spriteController.isDragging()) updateSpriteCursor();
+    });
+    window.addEventListener("blur", () => {
+      if (spriteController.isDragging()) {
+        spriteController.endDrag();
+        updateSpriteHud();
+        updateSpriteCursor();
+        scheduleRender();
+      }
+    });
 
     const terrainRenderer = createCanvasRenderer({
       terrainPath,
@@ -181,6 +382,8 @@
 
     pointerInput = bindPointerInput({
       canvas,
+      isSpriteMode: () => spriteMode,
+      canSelectTiles: () => !spriteMode,
       getState: () => ({
         viewportW: appState.viewportW,
         viewportH: appState.viewportH,
@@ -218,6 +421,7 @@
           appState.dirtySelection = true;
           if (shouldSchedule) scheduleRender();
         },
+        onPanStateChange: () => updateSpriteCursor(),
         scheduleRender
       }
     });
@@ -285,14 +489,30 @@
         }
         terrainLayerDirty = false;
       }
+      const sprite = spriteController.getSprite();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, appState.viewportW, appState.viewportH);
+      if (sprite) {
+        ctx.save();
+        ctx.translate(appState.panX, appState.panY);
+        ctx.scale(appState.zoom, appState.zoom);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite.bitmap, sprite.x, sprite.y, sprite.width, sprite.height);
+        ctx.restore();
+      }
       ctx.drawImage(terrainLayer, 0, 0, appState.viewportW, appState.viewportH);
       ctx.save(); ctx.translate(appState.panX, appState.panY); ctx.scale(appState.zoom, appState.zoom);
       drawPath(ctx, activeAreaPath, "rgba(96,178,255,0.16)", null, 0);
       drawPath(ctx, activeOutlinePath, null, "#60b2ff", 1.35);
       drawPolygon(dragBoundingPoly, "rgba(120,190,255,0.08)", "#78beff", 1, [4, 3]);
       drawPolygon(hoverPoly, "rgba(255,255,255,0.07)", "#c8cacd", 0.9);
+      if (sprite && sprite.selected) {
+        ctx.strokeStyle = "#78beff";
+        ctx.lineWidth = 1 / appState.zoom;
+        ctx.setLineDash([5 / appState.zoom, 3 / appState.zoom]);
+        ctx.strokeRect(sprite.x, sprite.y, sprite.width, sprite.height);
+        ctx.setLineDash([]);
+      }
       ctx.restore();
       if (showMapPreview) paintMapPreview();
     }
@@ -390,7 +610,10 @@
     // =========================================================================
 
     function updateHistoryHud() {
-      historyStatEl.textContent = `Undo ${terrainController.undoCount} / Redo ${terrainController.redoCount}`;
+      const undoCount = spriteMode ? spriteController.undoCount : terrainController.undoCount;
+      const redoCount = spriteMode ? spriteController.redoCount : terrainController.redoCount;
+      historyStatEl.textContent = `Undo ${undoCount} / Redo ${redoCount}`;
+      updateModeActions();
     }
 
     // 7. EKSPOR & IMPOR JSON TERKOMPRESI RLE (DRAG-AND-DROP / CTRL+O / CTRL+E)
@@ -411,7 +634,7 @@
       showWireframe = !showWireframe;
       setToggleAction("wireframe", showWireframe, "Wireframe");
       terrainLayerDirty = true;
-      paintCanvas();
+      scheduleRender();
       showStatus(`Wireframe ${showWireframe ? "aktif" : "disembunyikan"}`);
     }
 
@@ -502,9 +725,9 @@
       out.toBlob(blob => {
         if (!blob) { showStatus("Gagal membuat PNG.", true); return; }
         const link = document.createElement("a"), url = URL.createObjectURL(blob);
-        link.href = url; link.download = `iso-sprite-${selected ? "selection" : `${appState.gridSize}x${appState.gridSize}`}.png`;
+        link.href = url; link.download = `iso-base-map-${selected ? "selection" : `${appState.gridSize}x${appState.gridSize}`}.png`;
         link.click(); URL.revokeObjectURL(url);
-        showStatus(`Sprite PNG diekspor (${(blob.size / 1024).toFixed(1)} KB)`);
+        showStatus(`Base map PNG diekspor (${(blob.size / 1024).toFixed(1)} KB)`);
       }, "image/png");
     }
 
@@ -525,6 +748,7 @@
       canvas,
       jsonFileInput,
       onImportText: importTerrainJSONText,
+      onImportImage: importSpriteFile,
       onReadError: () => showStatus("Gagal membaca file JSON.", true)
     });
 
@@ -533,6 +757,7 @@
     // =========================================================================
 
     function queueResizeGrid(delta, isRepeat) {
+      if (spriteMode) return;
       if (!isRepeat) {
         if (appState.resizeThrottleTimer !== null) {
           clearTimeout(appState.resizeThrottleTimer);
@@ -576,16 +801,80 @@
       scheduleRender();
     }
 
+    function handleUndo() {
+      if (spriteMode) {
+        if (spriteController.undo()) {
+          updateSpriteHud();
+          updateSpriteCursor();
+          scheduleRender();
+          showStatus(`Undo sprite (${spriteController.undoCount} tersisa)`);
+        }
+        return;
+      }
+      performUndo();
+    }
+
+    function handleRedo() {
+      if (spriteMode) {
+        if (spriteController.redo()) {
+          updateSpriteHud();
+          updateSpriteCursor();
+          scheduleRender();
+          showStatus(`Redo sprite (${spriteController.redoCount} tersisa)`);
+        }
+        return;
+      }
+      performRedo();
+    }
+
+    function handleDeleteSprite() {
+      if (!spriteMode) return;
+      if (spriteController.deleteSprite()) {
+        updateSpriteHud();
+        updateSpriteCursor();
+        scheduleRender();
+        showStatus("Sprite dihapus");
+      }
+    }
+
+    function handleDeselectSprite() {
+      if (!spriteMode) return;
+      if (spriteController.setSelected(false)) {
+        updateSpriteHud();
+        scheduleRender();
+      }
+    }
+
+    function handleNudgeSprite(code) {
+      const deltas = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1]
+      };
+      const delta = deltas[code];
+      if (!delta) return false;
+      if (!spriteController.nudge(delta[0], delta[1])) return false;
+      updateSpriteHud();
+      scheduleRender();
+      return true;
+    }
+
     bindKeyboardInput({
       canvas,
+      isSpriteMode: () => spriteMode,
       inputState: appState.inputState,
       actions: {
         toggleFpsMonitor,
         applyPreset,
         resizeGrid: queueResizeGrid,
         adjustElevation: adjustActiveElevation,
-        undo: performUndo,
-        redo: performRedo,
+        undo: handleUndo,
+        redo: handleRedo,
+        deleteSprite: handleDeleteSprite,
+        deselectSprite: handleDeselectSprite,
+        nudgeSprite: handleNudgeSprite,
+        onSpaceChange: () => updateSpriteCursor(),
         exportMap: exportTerrainJSON,
         exportSprite,
         toggleWireframe,
@@ -709,14 +998,16 @@
     bindToolbar({
       topbarEl: document.getElementById("topbar"),
       commands: {
-        preset: applyPreset,
-        undo: performUndo,
-        redo: performRedo,
+        preset: preset => { if (!spriteMode) applyPreset(preset); },
+        undo: handleUndo,
+        redo: handleRedo,
         reset: resetCamera,
         export: exportTerrainJSON,
         import: () => mapFileControls.openFilePicker(),
-        "elev+": () => adjustActiveElevation(1),
-        "elev-": () => adjustActiveElevation(-1),
+        "import-sprite": () => spriteFileInput.click(),
+        "delete-sprite": handleDeleteSprite,
+        "elev+": () => { if (!spriteMode) adjustActiveElevation(1); },
+        "elev-": () => { if (!spriteMode) adjustActiveElevation(-1); },
         "grid+": () => queueResizeGrid(2, false),
         "grid-": () => queueResizeGrid(-2, false),
         zoomin: () => zoomAtPoint(1.25, appState.viewportW / 2, appState.viewportH / 2),
@@ -740,4 +1031,5 @@
     resizeCanvas();
     recomputeMaxHeight();
     updateHistoryHud();
+    updateSpriteHud();
     scheduleRender();

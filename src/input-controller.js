@@ -1,4 +1,4 @@
-export function bindKeyboardInput({ targetWindow = window, canvas, inputState, actions }) {
+export function bindKeyboardInput({ targetWindow = window, canvas, inputState, actions, isSpriteMode = () => false }) {
   const { heldKeys } = inputState;
 
   targetWindow.addEventListener("keydown", e => {
@@ -23,12 +23,34 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
       return;
     }
     if (e.code === "Space" && !e.repeat && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
       inputState.isSpacePressed = true;
       canvas.classList.add("pan-ready");
+      actions.onSpaceChange?.(true);
       return;
     }
 
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.code === "Escape") {
+        if (isSpriteMode() && !e.repeat) actions.deselectSprite?.();
+        return;
+      }
+      if (e.code === "Delete" || e.code === "Backspace") {
+        if (isSpriteMode() && !e.repeat) {
+          e.preventDefault();
+          actions.deleteSprite?.();
+        }
+        return;
+      }
+      if (
+        e.shiftKey &&
+        isSpriteMode() &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code) &&
+        actions.nudgeSprite?.(e.code)
+      ) {
+        e.preventDefault();
+        return;
+      }
       heldKeys.add(e.code);
       if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
         e.preventDefault();
@@ -41,19 +63,19 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
 
     if (e.key >= "1" && e.key <= "5") {
       e.preventDefault();
-      if (!e.repeat) actions.applyPreset(Number(e.key));
+      if (!isSpriteMode() && !e.repeat) actions.applyPreset(Number(e.key));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      actions.resizeGrid(e.shiftKey ? 50 : 2, e.repeat);
+      if (!isSpriteMode()) actions.resizeGrid(e.shiftKey ? 50 : 2, e.repeat);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      actions.resizeGrid(e.shiftKey ? -50 : -2, e.repeat);
+      if (!isSpriteMode()) actions.resizeGrid(e.shiftKey ? -50 : -2, e.repeat);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      actions.adjustElevation(1);
+      if (!isSpriteMode()) actions.adjustElevation(1);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      actions.adjustElevation(-1);
+      if (!isSpriteMode()) actions.adjustElevation(-1);
     } else if (e.code === "KeyZ") {
       e.preventDefault();
       if (e.shiftKey) actions.redo();
@@ -84,6 +106,7 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
     if (e.code === "Space") {
       inputState.isSpacePressed = false;
       canvas.classList.remove("pan-ready");
+      actions.onSpaceChange?.(false);
     }
   });
 
@@ -92,6 +115,7 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
     inputState.isSpacePressed = false;
     canvas.classList.remove("pan-ready");
     canvas.classList.remove("file-dragover");
+    actions.onSpaceChange?.(false);
     actions.flushPendingResize();
   });
 }

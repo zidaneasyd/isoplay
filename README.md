@@ -27,6 +27,7 @@ Lalu buka `http://localhost:8000` di browser.
 - `src/map-io.js` membuat dan memvalidasi format JSON peta, serta mengelola unduh/pilih/drop berkas.
 - `src/ui-controller.js` mengelola pesan status dan delegasi aksi toolbar.
 - `src/terrain-controller.js` menjalankan operasi preset, resize, elevasi, impor, undo, dan redo.
+- `src/sprite-controller.js` mengelola status sprite impor, snap grid isometrik, seleksi, dan riwayat undo/redo sprite.
 - `src/app-state.js` menjadi sumber state bersama untuk data medan, kamera, render, dan input.
 
-Canvas utama memakai backing store HiDPI dan mempertahankan pemrosesan terrain, culling, seleksi, serta riwayat data yang sama. Menu View menyediakan toggle wireframe dan ekspor PNG untuk seleksi aktif atau seluruh grid, termasuk sisi vertikal pada perubahan elevasi dan tepi hasil potongan seleksi.
+Canvas utama memakai backing store HiDPI dan mempertahankan pemrosesan terrain, culling, seleksi, serta riwayat data yang sama. Menu View menyediakan toggle wireframe, preview peta, statistik, pintasan, dan monitor FPS, sedangkan menu File menyediakan ekspor Base Map PNG serta impor gambar sprite untuk ditempatkan di mode Sprite.

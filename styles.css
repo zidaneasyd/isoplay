@@ -22,6 +22,25 @@
       display: flex; align-items: center; justify-content: space-between;
       padding: 0 10px; font-size: 12px; color: #c9ccd0;
     }
+    .mode-switch {
+      position: fixed; top: 40px; right: 12px; z-index: 21;
+      display: inline-flex; overflow: hidden;
+      border: 1px solid #41444a; border-radius: 6px;
+      background: rgba(34, 36, 40, 0.96);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    }
+    .mode-option {
+      min-width: 62px; padding: 7px 12px;
+      border: 0; background: transparent; color: #a3a7ad;
+      font: 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+      cursor: pointer; transition: background 0.12s ease, color 0.12s ease;
+    }
+    .mode-option + .mode-option { border-left: 1px solid #41444a; }
+    .mode-option:hover { background: #34373d; color: #fff; }
+    .mode-option.active, .mode-option[aria-pressed="true"] {
+      background: #3977aa; color: #fff;
+    }
+    .mode-option:focus-visible { outline: 2px solid #78beff; outline-offset: -2px; }
     .menus, .tools { display: flex; align-items: center; gap: 2px; }
     .menu { position: relative; }
     .menu > span, .tools button, .dropdown button {
@@ -32,6 +51,9 @@
     .menu:hover > span, .menu:focus-within > span, .tools button:hover, .dropdown button:hover { background: #34363a; color: #fff; }
     .tools button { display: grid; place-items: center; padding: 5px; }
     .tools button[aria-pressed="true"] { color: #78beff; background: rgba(96, 178, 255, 0.12); }
+    .tools button:disabled, .dropdown button:disabled {
+      opacity: 0.38; cursor: default; pointer-events: none;
+    }
     .tools svg { width: 15px; height: 15px; display: block; cursor: inherit;
       fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .dropdown {
@@ -92,7 +114,7 @@
       display: none;
       position: fixed;
       z-index: 12;
-      top: 44px;
+      top: 82px;
       right: 16px;
       width: 25vw;
       height: auto;
