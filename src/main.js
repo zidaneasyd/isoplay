@@ -31,7 +31,6 @@
     const ctx = canvas.getContext("2d");
     const mapPreview = document.getElementById("mapPreview");
     const mapPreviewCtx = mapPreview.getContext("2d");
-    const mapPreviewButton = document.getElementById("mapPreviewButton");
     let showMapPreview = false;
     const terrainLayer = document.createElement("canvas");
     const terrainCtx = terrainLayer.getContext("2d");
@@ -362,8 +361,28 @@
     function toggleMapPreview() {
       showMapPreview = !showMapPreview;
       mapPreview.classList.toggle("visible", showMapPreview);
-      mapPreviewButton.setAttribute("aria-pressed", String(showMapPreview));
+      setToggleAction("map-preview", showMapPreview, "Preview Peta");
       if (showMapPreview) paintMapPreview();
+    }
+
+    function setToggleAction(action, enabled, label) {
+      document.querySelectorAll(`[data-action="${action}"]`).forEach(button => {
+        button.setAttribute("aria-pressed", String(enabled));
+        const text = button.querySelector("span");
+        if (text) text.textContent = `${label}: ${enabled ? "On" : "Off"}`;
+      });
+    }
+
+    function toggleStats() {
+      const stats = document.getElementById("hudStats");
+      const visible = stats.classList.toggle("hidden") === false;
+      setToggleAction("stats", visible, "Statistik");
+    }
+
+    function toggleKeys() {
+      const keys = document.getElementById("hudKeys");
+      const visible = keys.classList.toggle("hidden") === false;
+      setToggleAction("keys", visible, "Pintasan");
     }
 
     // =========================================================================
@@ -390,6 +409,7 @@
 
     function toggleWireframe() {
       showWireframe = !showWireframe;
+      setToggleAction("wireframe", showWireframe, "Wireframe");
       terrainLayerDirty = true;
       paintCanvas();
       showStatus(`Wireframe ${showWireframe ? "aktif" : "disembunyikan"}`);
@@ -551,6 +571,7 @@
 
     function toggleFpsMonitor() {
       appState.continuousFpsMonitor = !appState.continuousFpsMonitor;
+      setToggleAction("fps", appState.continuousFpsMonitor, "Monitor FPS");
       showStatus(appState.continuousFpsMonitor ? "Monitor FPS kontinu: AKTIF" : "Monitor FPS kontinu: mati");
       scheduleRender();
     }
@@ -700,7 +721,8 @@
         "grid-": () => queueResizeGrid(-2, false),
         zoomin: () => zoomAtPoint(1.25, appState.viewportW / 2, appState.viewportH / 2),
         zoomout: () => zoomAtPoint(0.8, appState.viewportW / 2, appState.viewportH / 2),
-        keys: () => document.getElementById("hudKeys").classList.toggle("hidden"),
+        keys: toggleKeys,
+        stats: toggleStats,
         fps: toggleFpsMonitor,
         wireframe: toggleWireframe,
         "map-preview": toggleMapPreview,

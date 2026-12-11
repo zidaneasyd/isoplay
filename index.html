@@ -9,11 +9,11 @@
 <body>
   <header class="topbar" id="topbar">
     <nav class="menus">
-      <div class="menu"><span>File</span><div class="dropdown"><button data-action="import">Impor JSON…<kbd>Ctrl+O</kbd></button><button data-action="export">Ekspor JSON<kbd>Ctrl+E</kbd></button></div></div>
-      <div class="menu"><span>Edit</span><div class="dropdown"><button data-action="undo">Undo<kbd>Ctrl+Z</kbd></button><button data-action="redo">Redo<kbd>Ctrl+Y</kbd></button><button data-action="elev+">Elevasi +1<kbd>Ctrl+↑</kbd></button><button data-action="elev-">Elevasi −1<kbd>Ctrl+↓</kbd></button></div></div>
-      <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+−</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="map-preview">Preview Peta<kbd>Ctrl+Alt+M</kbd></button><button data-action="wireframe">Toggle Wireframe<kbd>Ctrl+Alt+W</kbd></button><button data-action="bake">Ekspor Sprite PNG<kbd>Ctrl+Alt+P</kbd></button><button data-action="fps">Monitor FPS<kbd>Alt+F</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+→</kbd></button><button data-action="grid-">Luas −2<kbd>Ctrl+←</kbd></button></div></div>
-      <div class="menu"><span>Preset</span><div class="dropdown"><button data-action="preset1">1 — Datar<kbd>Ctrl+1</kbd></button><button data-action="preset2">2 — Undakan Depan<kbd>Ctrl+2</kbd></button><button data-action="preset3">3 — Piramida<kbd>Ctrl+3</kbd></button><button data-action="preset4">4 — Terasering<kbd>Ctrl+4</kbd></button><button data-action="preset5">5 — Acak<kbd>Ctrl+5</kbd></button></div></div>
-      <div class="menu"><span>Help</span><div class="dropdown"><button data-action="keys">Tampilkan/Sembunyikan Pintasan<kbd></kbd></button></div></div>
+      <div class="menu"><span>File</span><div class="dropdown"><button data-action="import">Impor JSON&hellip;<kbd>Ctrl+O</kbd></button><button data-action="export">Ekspor JSON<kbd>Ctrl+E</kbd></button><button data-action="bake">Ekspor Sprite PNG<kbd>Ctrl+Alt+P</kbd></button></div></div>
+      <div class="menu"><span>Edit</span><div class="dropdown"><button data-action="undo">Undo<kbd>Ctrl+Z</kbd></button><button data-action="redo">Redo<kbd>Ctrl+Y</kbd></button><button data-action="elev+">Elevasi +1<kbd>Ctrl+&uarr;</kbd></button><button data-action="elev-">Elevasi &minus;1<kbd>Ctrl+&darr;</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+&rarr;</kbd></button><button data-action="grid-">Luas &minus;2<kbd>Ctrl+&larr;</kbd></button></div></div>
+      <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+&minus;</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="stats" aria-pressed="true"><span>Statistik: On</span></button><button data-action="keys" aria-pressed="true"><span>Pintasan: On</span></button><button data-action="map-preview" aria-pressed="false"><span>Preview Peta: Off</span><kbd>Ctrl+Alt+M</kbd></button><button data-action="wireframe" aria-pressed="true"><span>Wireframe: On</span><kbd>Ctrl+Alt+W</kbd></button><button data-action="fps" aria-pressed="false"><span>Monitor FPS: Off</span><kbd>Alt+F</kbd></button></div></div>
+      <div class="menu"><span>Preset</span><div class="dropdown"><button data-action="preset1">1 &mdash; Datar<kbd>Ctrl+1</kbd></button><button data-action="preset2">2 &mdash; Undakan Depan<kbd>Ctrl+2</kbd></button><button data-action="preset3">3 &mdash; Piramida<kbd>Ctrl+3</kbd></button><button data-action="preset4">4 &mdash; Terasering<kbd>Ctrl+4</kbd></button><button data-action="preset5">5 &mdash; Acak<kbd>Ctrl+5</kbd></button></div></div>
+      <div class="menu"><span>Help</span><div class="dropdown"><button data-action="keys">Tampilkan/Sembunyikan Pintasan</button></div></div>
     </nav>
     <div class="tools">
       <button data-action="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16"><path d="M6 4 3 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8"/></svg></button>
@@ -30,7 +30,7 @@
     </div>
   </header>
 
-  <div class="hud-stats">
+  <div class="hud-stats" id="hudStats">
     <div><span>Engine</span><strong id="fpsStat">Idle (0.0 ms)</strong></div>
     <div><span>Preset</span><strong id="presetName">1 — Datar</strong></div>
     <div><span>Luas Bidang</span><strong id="gridStat">9×9 (81 tile)</strong></div>
