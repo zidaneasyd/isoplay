@@ -30,7 +30,8 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
 
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
       heldKeys.add(e.code);
-      if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        e.preventDefault();
         actions.scheduleRender();
       }
       return;

@@ -106,7 +106,11 @@
         appState.inputState.heldKeys.has("KeyW") ||
         appState.inputState.heldKeys.has("KeyA") ||
         appState.inputState.heldKeys.has("KeyS") ||
-        appState.inputState.heldKeys.has("KeyD")
+        appState.inputState.heldKeys.has("KeyD") ||
+        appState.inputState.heldKeys.has("ArrowUp") ||
+        appState.inputState.heldKeys.has("ArrowDown") ||
+        appState.inputState.heldKeys.has("ArrowLeft") ||
+        appState.inputState.heldKeys.has("ArrowRight")
       );
     }
 
@@ -580,13 +584,38 @@
     function update(dt) {
       let moveX = 0;
       let moveY = 0;
-      if (appState.inputState.heldKeys.has("KeyA")) moveX += 1;
-      if (appState.inputState.heldKeys.has("KeyD")) moveX -= 1;
-      if (appState.inputState.heldKeys.has("KeyW")) moveY += 1;
-      if (appState.inputState.heldKeys.has("KeyS")) moveY -= 1;
+      const held = appState.inputState.heldKeys;
+      const has = (...keys) => keys.every(key => held.has(key));
+      const isoPairs = [
+        [["KeyW", "KeyA"], [1, 0.5]],
+        [["KeyA", "KeyS"], [1, -0.5]],
+        [["KeyS", "KeyD"], [-1, -0.5]],
+        [["KeyD", "KeyW"], [-1, 0.5]],
+        [["ArrowUp", "ArrowLeft"], [1, 0.5]],
+        [["ArrowLeft", "ArrowDown"], [1, -0.5]],
+        [["ArrowDown", "ArrowRight"], [-1, -0.5]],
+        [["ArrowRight", "ArrowUp"], [-1, 0.5]]
+      ];
+      const isoPair = isoPairs.find(([keys]) => has(...keys));
+
+      if (isoPair) {
+        [moveX, moveY] = isoPair[1];
+      } else {
+        // WASD and arrow keys use the same pan directions.
+        if (held.has("KeyA")) moveX += 1;
+        if (held.has("KeyD")) moveX -= 1;
+        if (held.has("KeyW")) moveY += 1;
+        if (held.has("KeyS")) moveY -= 1;
+        if (held.has("ArrowLeft")) moveX += 1;
+        if (held.has("ArrowRight")) moveX -= 1;
+        if (held.has("ArrowUp")) moveY += 1;
+        if (held.has("ArrowDown")) moveY -= 1;
+      }
 
       if (moveX !== 0 || moveY !== 0) {
-        const speed = 720 * dt;
+        // Keep speed consistent for both single keys and isometric combinations.
+        const magnitude = Math.hypot(moveX, moveY);
+        const speed = 720 * dt / magnitude;
         appState.panX += moveX * speed;
         appState.panY += moveY * speed;
         appState.dirtyCamera = true;
