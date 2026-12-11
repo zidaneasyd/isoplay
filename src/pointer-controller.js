@@ -1,7 +1,14 @@
 import { HW, HH, ELEVATION_HEIGHT } from "./config.js";
 import { screenToWorld, projectToGridClamped, pickTile } from "./geometry.js";
 
-export function bindPointerInput({ canvas, targetWindow = window, getState, actions }) {
+export function bindPointerInput({
+  canvas,
+  targetWindow = window,
+  getState,
+  actions,
+  isSpriteMode = () => false,
+  canSelectTiles = () => !isSpriteMode()
+}) {
   let isSelecting = false;
   let hasDraggedSelection = false;
   let shiftOnDown = false;
@@ -44,19 +51,21 @@ export function bindPointerInput({ canvas, targetWindow = window, getState, acti
     const pt = screenToWorld(e.clientX, e.clientY, state);
     const hit = pickTile(pt.x, pt.y, state, { HW, HH, ELEVATION_HEIGHT });
 
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && (state.isSpacePressed || !hit))) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && (state.isSpacePressed || !hit || !canSelectTiles()))) {
       isPanning = true;
       hasDraggedSelection = false;
       panStartScreen = { x: e.clientX, y: e.clientY };
       panStartOffset = { x: state.panX, y: state.panY };
       canvas.classList.add("panning");
-      actions.markHoverDirty();
+      actions.onPanStateChange?.(true);
+      if (!isSpriteMode()) actions.markHoverDirty();
       return;
     }
 
     if (e.button !== 0) return;
 
-    actions.setHoveredTile(hit);
+    if (!isSpriteMode()) actions.setHoveredTile(hit);
+    if (!canSelectTiles()) return;
     isSelecting = true;
     hasDraggedSelection = false;
     shiftOnDown = e.shiftKey;
@@ -79,14 +88,18 @@ export function bindPointerInput({ canvas, targetWindow = window, getState, acti
     const state = getState();
     const pt = screenToWorld(e.clientX, e.clientY, state);
     const hit = pickTile(pt.x, pt.y, state, { HW, HH, ELEVATION_HEIGHT });
-    if (
+    if (!isSpriteMode() && (
       (!hit && state.hoveredTile) ||
       (hit && (!state.hoveredTile || hit.r !== state.hoveredTile.r || hit.c !== state.hoveredTile.c))
-    ) {
+    )) {
       actions.setHoveredTile(hit);
     }
 
     if (!isSelecting || !dragStartTile) return;
+    if (!canSelectTiles()) {
+      endSelecting();
+      return;
+    }
 
     const cur = hit || projectToGridClamped(pt.x, pt.y, state, { HW, HH });
     const curKey = cur.r * state.gridSize + cur.c;
@@ -116,23 +129,43 @@ export function bindPointerInput({ canvas, targetWindow = window, getState, acti
     }
   });
 
+  function endPanning() {
+    isPanning = false;
+    hasDraggedSelection = false;
+    canvas.classList.remove("panning");
+    actions.onPanStateChange?.(false);
+    if (!isSpriteMode()) actions.markHoverDirty();
+  }
+
+  function endSelecting() {
+    isSelecting = false;
+    hasDraggedSelection = false;
+    dragStartTile = null;
+    dragCurrentTile = null;
+    lastDragHoverKey = -1;
+    actions.dragBoundingPoly.setAttribute("visibility", "hidden");
+    actions.scheduleRender();
+  }
+
+  function resetActivePointers() {
+    if (isPanning) endPanning();
+    if (isSelecting) endSelecting();
+  }
+
   targetWindow.addEventListener("pointerup", e => {
     const state = getState();
     if (isPanning) {
-      if (e.button === 0 && !hasDraggedSelection && !e.shiftKey && !state.isSpacePressed) {
+      if (canSelectTiles() && e.button === 0 && !hasDraggedSelection && !e.shiftKey && !state.isSpacePressed) {
         state.activeTiles.clear();
         actions.markSelectionDirty();
       }
-      isPanning = false;
-      hasDraggedSelection = false;
-      canvas.classList.remove("panning");
-      actions.markHoverDirty();
+      endPanning();
       return;
     }
 
     if (!isSelecting) return;
 
-    if (!hasDraggedSelection && dragStartTile) {
+    if (canSelectTiles() && !hasDraggedSelection && dragStartTile) {
       const idx = dragStartTile.r * state.gridSize + dragStartTile.c;
       if (shiftOnDown) {
         if (state.activeTiles.has(idx)) state.activeTiles.delete(idx);
@@ -144,17 +177,14 @@ export function bindPointerInput({ canvas, targetWindow = window, getState, acti
       actions.markSelectionDirty(false);
     }
 
-    isSelecting = false;
-    hasDraggedSelection = false;
-    dragStartTile = null;
-    dragCurrentTile = null;
-    lastDragHoverKey = -1;
-    actions.dragBoundingPoly.setAttribute("visibility", "hidden");
-    actions.scheduleRender();
+    endSelecting();
   });
 
+  targetWindow.addEventListener("pointercancel", resetActivePointers);
+  targetWindow.addEventListener("blur", resetActivePointers);
+
   canvas.addEventListener("pointerleave", () => {
-    if (getState().hoveredTile !== null) actions.setHoveredTile(null);
+    if (!isSpriteMode() && getState().hoveredTile !== null) actions.setHoveredTile(null);
   });
 
   return {

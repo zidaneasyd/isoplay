@@ -32,6 +32,10 @@ export class HistoryManager {
     }
   }
 
+  peekUndo() {
+    return this.undoEntries.length ? this.undoEntries[this.undoEntries.length - 1] : null;
+  }
+
   takeUndo() {
     if (this.undoEntries.length === 0) return null;
     const entry = this.undoEntries.pop();
