@@ -18,11 +18,7 @@ export function bindToolbar({ topbarEl, commands }) {
     if (!button) return;
 
     const action = button.dataset.action;
-    if (action.startsWith("preset")) {
-      commands.preset(Number(action.slice(6)));
-    } else {
-      commands[action]?.();
-    }
+    commands[action]?.();
 
     const dropdown = button.closest(".dropdown");
     if (dropdown) {

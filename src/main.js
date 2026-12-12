@@ -53,28 +53,69 @@
     let showWireframe = true;
     const jsonFileInput = document.getElementById("jsonFileInput");
     const modeSwitch = document.getElementById("modeSwitch");
+    const objectContextMenu = document.getElementById("objectContextMenu");
+    const addObjectMenuItem = document.getElementById("addObjectMenuItem");
     const spriteFileInput = document.getElementById("spriteFileInput");
     const fpsStatEl = document.getElementById("fpsStat");
-    const presetNameEl = document.getElementById("presetName");
     const gridStatEl = document.getElementById("gridStat");
     const cullStatEl = document.getElementById("cullStat");
     const zoomStatEl = document.getElementById("zoomStat");
     const lineCountEl = document.getElementById("lineCount");
     const historyStatEl = document.getElementById("historyStat");
     const activeInfoEl = document.getElementById("activeInfo");
+    const objectCountEl = document.getElementById("objectCount");
     const spriteInfoEl = document.getElementById("spriteInfo");
     const statusMsgEl = document.getElementById("statusMsg");
     const hudKeysEl = document.getElementById("hudKeys");
     const PLANE_KEYS_HINT = hudKeysEl.innerHTML;
     const SPRITE_KEYS_HINT = "Drag Sprite untuk Geser Snap Iso (Shift+Drag: Bebas 1px) · Shift+Panah Geser 1px · Del Hapus Sprite · Esc Batal Pilih<br />Scroll Zoom · Drag Kosong, Klik Kanan/Tengah, Spasi+Drag, atau WASD/Panah untuk Pan · Ctrl+Z/Y Undo/Redo · Ctrl+0 Reset";
+    const OBJECT_KEYS_HINT = "Mode Object · Scroll Zoom · Drag Kosong, Klik Kanan/Tengah, Spasi+Drag, atau WASD/Panah untuk Pan · Ctrl+0 Reset";
 
     let spriteMode = false;
+    let objectMode = false;
+    const objectLines = [];
+    let contextObjectTile = null;
     let lastPointerClientPos = null;
     const spriteController = createSpriteController({
       onHistoryChange: () => {
         updateHistoryHud();
         updateModeActions();
       }
+    });
+
+    function hideObjectContextMenu() {
+      objectContextMenu.hidden = true;
+    }
+
+    function updateObjectCount() {
+      objectCountEl.textContent = `${objectLines.length} garis`;
+    }
+
+    function showObjectContextMenu(clientX, clientY, tile) {
+      contextObjectTile = tile;
+      addObjectMenuItem.disabled = !tile;
+      objectContextMenu.hidden = false;
+      const rect = objectContextMenu.getBoundingClientRect();
+      objectContextMenu.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8))}px`;
+      objectContextMenu.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - rect.height - 8))}px`;
+    }
+
+    document.addEventListener("pointerdown", event => {
+      if (!objectContextMenu.contains(event.target)) hideObjectContextMenu();
+    });
+
+    addObjectMenuItem.addEventListener("click", () => {
+      if (!objectMode || !contextObjectTile) return;
+      objectLines.push({
+        r: contextObjectTile.r,
+        c: contextObjectTile.c,
+        heightLevels: 8,
+        color: "#168cff",
+        widthPx: 1
+      });
+      updateObjectCount();
+      hideObjectContextMenu();
+      scheduleRender();
     });
 
     // Sprite disimpan relatif terhadap origin grid agar tetap menempel di tile saat grid di-resize.
@@ -116,7 +157,10 @@
       const hasSprite = Boolean(spriteController.getSprite());
       const undoCount = spriteMode ? spriteController.undoCount : terrainController.undoCount;
       const redoCount = spriteMode ? spriteController.redoCount : terrainController.redoCount;
-      document.querySelectorAll('[data-action="elev+"], [data-action="elev-"], [data-action="grid+"], [data-action="grid-"], [data-action^="preset"]').forEach(button => {
+      document.querySelectorAll('[data-action="elev+"], [data-action="elev-"]').forEach(button => {
+        button.disabled = spriteMode || objectMode;
+      });
+      document.querySelectorAll('[data-action="grid+"], [data-action="grid-"]').forEach(button => {
         button.disabled = spriteMode;
       });
       document.querySelectorAll('[data-action="delete-sprite"]').forEach(button => {
@@ -131,18 +175,25 @@
     }
 
     function setEditorMode(mode) {
+      hideObjectContextMenu();
       const nextSpriteMode = mode === "sprite";
+      const nextObjectMode = mode === "object";
       if (nextSpriteMode && !spriteMode) {
         flushPendingResize();
       }
       spriteMode = nextSpriteMode;
+      objectMode = nextObjectMode;
       spriteController.setMode(spriteMode);
       modeSwitch.querySelectorAll("[data-mode]").forEach(button => {
-        const active = button.dataset.mode === (spriteMode ? "sprite" : "plane");
+        const active = button.dataset.mode === mode;
         button.classList.toggle("active", active);
         button.setAttribute("aria-pressed", String(active));
       });
-      hudKeysEl.innerHTML = spriteMode ? SPRITE_KEYS_HINT : PLANE_KEYS_HINT;
+      hudKeysEl.innerHTML = spriteMode ? SPRITE_KEYS_HINT : objectMode ? OBJECT_KEYS_HINT : PLANE_KEYS_HINT;
+      if ((spriteMode || objectMode) && appState.activeTiles.size > 0) {
+        appState.activeTiles.clear();
+        appState.dirtySelection = true;
+      }
       appState.hoveredTile = null;
       appState.dirtyHover = true;
       updateHistoryHud();
@@ -326,7 +377,6 @@
       getState: () => appState,
       setState: updates => Object.assign(appState, updates),
       callbacks: {
-        updatePresetLabel: label => { presetNameEl.textContent = label; },
         updateGridMetrics,
         updateHistoryHud,
         markModelChanged: () => {
@@ -339,7 +389,6 @@
       }
     });
     const {
-      applyPreset,
       resizeGrid,
       adjustActiveElevation,
       applyImportedMap,
@@ -430,7 +479,8 @@
     pointerInput = bindPointerInput({
       canvas,
       isSpriteMode: () => spriteMode,
-      canSelectTiles: () => !spriteMode,
+      isObjectMode: () => objectMode,
+      canSelectTiles: () => !spriteMode && !objectMode,
       getState: () => ({
         viewportW: appState.viewportW,
         viewportH: appState.viewportH,
@@ -468,6 +518,7 @@
           appState.dirtySelection = true;
           if (shouldSchedule) scheduleRender();
         },
+        showObjectContextMenu,
         onPanStateChange: () => updateSpriteCursor(),
         scheduleRender
       }
@@ -555,6 +606,33 @@
       drawPath(ctx, activeOutlinePath, null, "#60b2ff", 1.35);
       drawPolygon(dragBoundingPoly, "rgba(120,190,255,0.08)", "#78beff", 1, [4, 3]);
       drawPolygon(hoverPoly, "rgba(255,255,255,0.07)", "#c8cacd", 0.9);
+      if (objectLines.length > 0) {
+        ctx.save();
+        ctx.translate(appState.originX, appState.originY);
+        ctx.lineCap = "butt";
+        const objectStyles = new Map();
+        for (const line of objectLines) {
+          const color = line.color ?? "#168cff";
+          const widthPx = line.widthPx ?? 1;
+          const key = `${color}:${widthPx}`;
+          if (!objectStyles.has(key)) objectStyles.set(key, { color, widthPx, paths: [] });
+          const index = line.r * appState.gridSize + line.c;
+          const x = (line.r - line.c) * HW;
+          const y = (line.r + line.c) * HH - appState.heightMap[index] * ELEVATION_HEIGHT + HH;
+          objectStyles.get(key).paths.push([x, y, x, y - (line.heightLevels ?? 8) * ELEVATION_HEIGHT]);
+        }
+        for (const style of objectStyles.values()) {
+          ctx.strokeStyle = style.color;
+          ctx.lineWidth = style.widthPx / appState.zoom;
+          ctx.beginPath();
+          for (const [x1, y1, x2, y2] of style.paths) {
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (sprite && sprite.selected) {
         ctx.strokeStyle = "#78beff";
         ctx.lineWidth = 1 / appState.zoom;
@@ -668,15 +746,48 @@
     // 7. EKSPOR & IMPOR JSON TERKOMPRESI RLE (DRAG-AND-DROP / CTRL+O / CTRL+E)
     // =========================================================================
 
-    function exportTerrainJSON() {
-      const payload = createTerrainPayload({
-        gridSize: appState.gridSize,
-        preset: appState.currentPresetLabel,
-        heightMap: appState.heightMap,
-        activeTiles: appState.activeTiles
-      });
-      const { fileName, sizeKB } = downloadTerrainJSON(payload, appState.gridSize);
-      showStatus(`Diekspor: ${fileName} (${sizeKB} KB)`);
+    function serializeSprite(sprite) {
+      if (!sprite) return null;
+      const imageCanvas = document.createElement("canvas");
+      imageCanvas.width = sprite.bitmap.width;
+      imageCanvas.height = sprite.bitmap.height;
+      const imageContext = imageCanvas.getContext("2d");
+      imageContext.drawImage(sprite.bitmap, 0, 0);
+      return {
+        name: sprite.name,
+        image: { mimeType: "image/png", data: imageCanvas.toDataURL("image/png") },
+        position: { x: sprite.x, y: sprite.y },
+        size: { width: sprite.width, height: sprite.height }
+      };
+    }
+
+    async function exportTerrainJSON() {
+      try {
+        const sprite = serializeSprite(spriteController.getSprite());
+        const view = {
+          camera: {
+            zoom: appState.zoom,
+            focus: {
+              x: (appState.viewportW / 2 - appState.panX) / appState.zoom,
+              y: (appState.viewportH / 2 - appState.panY) / appState.zoom
+            }
+          },
+          wireframe: showWireframe,
+          mapPreview: showMapPreview
+        };
+        const payload = createTerrainPayload({
+          gridSize: appState.gridSize,
+          heightMap: appState.heightMap,
+          activeTiles: appState.activeTiles,
+          objects: objectLines,
+          sprite,
+          view
+        });
+        const { fileName, sizeKB } = downloadTerrainJSON(payload, appState.gridSize);
+        showStatus(`Diekspor: ${fileName} (${sizeKB} KB)`);
+      } catch (error) {
+        showStatus(`Gagal mengekspor: ${error.message}`, true);
+      }
     }
 
     function toggleWireframe() {
@@ -788,16 +899,57 @@
       }, "image/png");
     }
 
-    function importTerrainJSONText(rawText, fileName = "map.json") {
+    function applyImportedView(view) {
+      if (!view) return;
+      appState.zoom = view.zoom;
+      appState.panX = appState.viewportW / 2 - view.focusX * view.zoom;
+      appState.panY = appState.viewportH / 2 - view.focusY * view.zoom;
+      showWireframe = view.wireframe;
+      showMapPreview = view.mapPreview;
+      terrainLayerDirty = true;
+      mapPreview.classList.toggle("visible", showMapPreview);
+      setToggleAction("wireframe", showWireframe, "Wireframe");
+      setToggleAction("map-preview", showMapPreview, "Preview Peta");
+      appState.dirtyCamera = true;
+      scheduleRender();
+    }
+
+    async function importTerrainJSONText(rawText, fileName = "map.json") {
       let imported;
+      let spriteBitmap = null;
       try {
         imported = parseTerrainJSON(rawText, fileName);
+        if (imported.sprite) {
+          const response = await fetch(imported.sprite.imageData);
+          if (!response.ok) throw new Error("Gambar sprite dalam JSON tidak dapat dibaca.");
+          spriteBitmap = await loadSpriteImage(await response.blob());
+        }
       } catch (err) {
         showStatus(`Gagal impor: ${err.message}`, true);
         return;
       }
 
       applyImportedMap(imported);
+      objectLines.splice(0, objectLines.length, ...imported.objects);
+      updateObjectCount();
+      if (imported.sprite !== undefined) {
+        if (imported.sprite) {
+          spriteController.importSprite({
+            bitmap: spriteBitmap,
+            name: imported.sprite.name,
+            width: imported.sprite.width,
+            height: imported.sprite.height,
+            x: imported.sprite.x,
+            y: imported.sprite.y
+          });
+        } else if (spriteController.getSprite()) {
+          spriteController.deleteSprite();
+        }
+        updateSpriteHud();
+        updateSpriteCursor();
+      }
+      applyImportedView(imported.view);
+      scheduleRender();
       showStatus(`Berhasil impor: ${fileName} (${appState.gridSize}×${appState.gridSize})`);
     }
 
@@ -923,10 +1075,10 @@
     bindKeyboardInput({
       canvas,
       isSpriteMode: () => spriteMode,
+      isObjectMode: () => objectMode,
       inputState: appState.inputState,
       actions: {
         toggleFpsMonitor,
-        applyPreset,
         resizeGrid: queueResizeGrid,
         adjustElevation: adjustActiveElevation,
         undo: handleUndo,
@@ -1058,7 +1210,6 @@
     bindToolbar({
       topbarEl: document.getElementById("topbar"),
       commands: {
-        preset: preset => { if (!spriteMode) applyPreset(preset); },
         undo: handleUndo,
         redo: handleRedo,
         reset: resetCamera,
@@ -1066,8 +1217,8 @@
         import: () => mapFileControls.openFilePicker(),
         "import-sprite": () => spriteFileInput.click(),
         "delete-sprite": handleDeleteSprite,
-        "elev+": () => { if (!spriteMode) adjustActiveElevation(1); },
-        "elev-": () => { if (!spriteMode) adjustActiveElevation(-1); },
+        "elev+": () => { if (!spriteMode && !objectMode) adjustActiveElevation(1); },
+        "elev-": () => { if (!spriteMode && !objectMode) adjustActiveElevation(-1); },
         "grid+": () => queueResizeGrid(2, false),
         "grid-": () => queueResizeGrid(-2, false),
         zoomin: () => zoomAtPoint(1.25, appState.viewportW / 2, appState.viewportH / 2),

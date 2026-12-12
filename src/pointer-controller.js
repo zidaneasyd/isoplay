@@ -7,6 +7,7 @@ export function bindPointerInput({
   getState,
   actions,
   isSpriteMode = () => false,
+  isObjectMode = () => false,
   canSelectTiles = () => !isSpriteMode()
 }) {
   let isSelecting = false;
@@ -44,10 +45,19 @@ export function bindPointerInput({
     actions.zoomAtPoint(factor, e.clientX, e.clientY);
   }, { passive: false });
 
-  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    if (isObjectMode()) {
+      const state = getState();
+      const point = screenToWorld(e.clientX, e.clientY, state);
+      const tile = pickTile(point.x, point.y, state, { HW, HH, ELEVATION_HEIGHT });
+      actions.showObjectContextMenu?.(e.clientX, e.clientY, tile);
+    }
+  });
 
   canvas.addEventListener("pointerdown", e => {
     const state = getState();
+    if (e.button === 2 && isObjectMode()) return;
     const pt = screenToWorld(e.clientX, e.clientY, state);
     const hit = pickTile(pt.x, pt.y, state, { HW, HH, ELEVATION_HEIGHT });
 

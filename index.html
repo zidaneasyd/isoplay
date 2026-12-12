@@ -12,7 +12,6 @@
       <div class="menu"><span>File</span><div class="dropdown"><button data-action="import">Impor JSON&hellip;<kbd>Ctrl+O</kbd></button><button data-action="import-sprite">Impor Sprite&hellip;</button><button data-action="export">Ekspor JSON<kbd>Ctrl+E</kbd></button><button data-action="bake">Ekspor Base Map PNG<kbd>Ctrl+Alt+P</kbd></button></div></div>
       <div class="menu"><span>Edit</span><div class="dropdown"><button data-action="undo">Undo<kbd>Ctrl+Z</kbd></button><button data-action="redo">Redo<kbd>Ctrl+Y</kbd></button><button data-action="elev+">Elevasi +1<kbd>Ctrl+&uarr;</kbd></button><button data-action="elev-">Elevasi &minus;1<kbd>Ctrl+&darr;</kbd></button><button data-action="grid+">Luas +2<kbd>Ctrl+&rarr;</kbd></button><button data-action="grid-">Luas &minus;2<kbd>Ctrl+&larr;</kbd></button><button data-action="delete-sprite" disabled>Hapus Sprite<kbd>Del</kbd></button></div></div>
       <div class="menu"><span>View</span><div class="dropdown"><button data-action="zoomin">Zoom In<kbd>Ctrl++</kbd></button><button data-action="zoomout">Zoom Out<kbd>Ctrl+&minus;</kbd></button><button data-action="reset">Reset Tampilan<kbd>Ctrl+0</kbd></button><button data-action="stats" aria-pressed="true"><span>Statistik: On</span></button><button data-action="keys" aria-pressed="true"><span>Pintasan: On</span></button><button data-action="map-preview" aria-pressed="false"><span>Preview Peta: Off</span><kbd>Ctrl+Alt+M</kbd></button><button data-action="wireframe" aria-pressed="true"><span>Wireframe: On</span><kbd>Ctrl+Alt+W</kbd></button><button data-action="fps" aria-pressed="false"><span>Monitor FPS: Off</span><kbd>Alt+F</kbd></button></div></div>
-      <div class="menu"><span>Preset</span><div class="dropdown"><button data-action="preset1">1 &mdash; Datar<kbd>Ctrl+1</kbd></button><button data-action="preset2">2 &mdash; Undakan Depan<kbd>Ctrl+2</kbd></button><button data-action="preset3">3 &mdash; Piramida<kbd>Ctrl+3</kbd></button><button data-action="preset4">4 &mdash; Terasering<kbd>Ctrl+4</kbd></button><button data-action="preset5">5 &mdash; Acak<kbd>Ctrl+5</kbd></button></div></div>
       <div class="menu"><span>Help</span><div class="dropdown"><button data-action="keys">Tampilkan/Sembunyikan Pintasan</button></div></div>
     </nav>
     <div class="tools">
@@ -32,12 +31,12 @@
 
   <div id="modeSwitch" class="mode-switch" role="group" aria-label="Mode editor">
     <button class="mode-option active" type="button" data-mode="plane" aria-pressed="true">Plane</button>
+    <button class="mode-option" type="button" data-mode="object" aria-pressed="false">Object</button>
     <button class="mode-option" type="button" data-mode="sprite" aria-pressed="false">Sprite</button>
   </div>
 
   <div class="hud-stats" id="hudStats">
     <div><span>Engine</span><strong id="fpsStat">Idle (0.0 ms)</strong></div>
-    <div><span>Preset</span><strong id="presetName">1 — Datar</strong></div>
     <div><span>Luas Bidang</span><strong id="gridStat">9×9 (81 tile)</strong></div>
     <div><span>Culling</span><strong id="cullStat">81 / 81 tile (100%)</strong></div>
     <div><span>Zoom</span><strong id="zoomStat">100% (Tile 64×32px)</strong></div>
@@ -45,12 +44,13 @@
     <div><span>Riwayat</span><strong id="historyStat">Undo 0 / Redo 0</strong></div>
     <div><span>Hover</span><strong id="hoverInfo">-</strong></div>
     <div><span>Tile Aktif</span><strong id="activeInfo">0 dipilih</strong></div>
+    <div><span>Object</span><strong id="objectCount">0 garis</strong></div>
     <div><span>Sprite</span><strong id="spriteInfo">-</strong></div>
     <div class="hud-status" id="statusMsg"></div>
   </div>
 
   <div class="hud-keys" id="hudKeys">
-    Ctrl+1–5 Preset · Ctrl+←/→ Luas ±2 (Shift ±50) · Scroll Zoom · Klik Kanan/Tengah, Spasi+Drag, atau WASD/Panah untuk Pan (WA, AS, SD, DW: lurus sumbu iso) · Ctrl+0 Reset<br />
+    Ctrl+←/→ Luas ±2 (Shift ±50) · Scroll Zoom · Klik Kanan/Tengah, Spasi+Drag, atau WASD/Panah untuk Pan (WA, AS, SD, DW: lurus sumbu iso) · Ctrl+0 Reset<br />
     Klik/Shift+Klik/Drag Pilih · Ctrl+↑/↓ Elevasi · Ctrl+Z/Y Undo/Redo · Ctrl+E/O atau Drop untuk JSON · Drop Gambar untuk Sprite · Alt+F Monitor FPS
   </div>
 
@@ -58,6 +58,9 @@
   <input type="file" id="spriteFileInput" accept="image/*" style="display: none" />
 
   <canvas id="isoCanvas" aria-label="Isometric terrain editor"></canvas>
+  <div id="objectContextMenu" class="object-context-menu" role="menu" hidden>
+    <button id="addObjectMenuItem" type="button" role="menuitem">Add Object</button>
+  </div>
   <canvas id="mapPreview" class="map-preview" aria-label="Preview seluruh peta dan area layar"></canvas>
 
   <script type="module" src="./src/main.js"></script>

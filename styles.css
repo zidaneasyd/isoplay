@@ -126,3 +126,14 @@
       pointer-events: none;
     }
     .map-preview.visible { display: block; }
+    .object-context-menu {
+      position: fixed; z-index: 40; min-width: 150px; padding: 4px;
+      border: 1px solid #3a3c41; border-radius: 6px;
+      background: #2b2d31; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    .object-context-menu button {
+      display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 4px;
+      background: transparent; color: #d4d6d8; text-align: left;
+      font: 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .object-context-menu button:hover { background: #34363a; color: #fff; }

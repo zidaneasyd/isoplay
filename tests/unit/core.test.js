@@ -25,7 +25,7 @@ test("RLE round-trip", () => {
 test("JSON peta round-trip lewat payload", () => {
   const heightMap = new Uint8Array(81);
   heightMap[40] = 5;
-  const payload = createTerrainPayload({ gridSize: 9, preset: "x", heightMap, activeTiles: new Set([1, 2]) });
+  const payload = createTerrainPayload({ gridSize: 9, heightMap, activeTiles: new Set([1, 2]) });
   const parsed = parseTerrainJSON(JSON.stringify(payload));
   assert.equal(parsed.gridSize, 9);
   assert.equal(parsed.heightMap[40], 5);

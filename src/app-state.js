@@ -8,7 +8,6 @@ export function createAppState({ viewportW = window.innerWidth, viewportH = wind
     originY: -gridSize * HH,
     heightMap: new Uint8Array(gridSize * gridSize),
     currentMaxHeight: 0,
-    currentPresetLabel: "1 — Datar",
     heightHistogram: new Uint32Array(MAX_ELEVATION + 1),
 
     viewportW,

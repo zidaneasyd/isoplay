@@ -2,15 +2,10 @@ import {
   MIN_GRID, MAX_GRID, MAX_ELEVATION, MAX_UNDO_ENTRIES, MAX_UNDO_BYTES
 } from "./config.js";
 import { HistoryManager } from "./history.js";
-import { createPresetHeightMap, resizeHeightMap, remapTileIndices, rebuildHeightHistogram } from "./terrain-model.js";
+import { resizeHeightMap, remapTileIndices, rebuildHeightHistogram } from "./terrain-model.js";
 
 export function createTerrainController({ getState, setState, callbacks }) {
   const history = new HistoryManager({ maxEntries: MAX_UNDO_ENTRIES, maxBytes: MAX_UNDO_BYTES });
-  function updatePresetLabel(label) {
-    setState({ currentPresetLabel: label });
-    callbacks.updatePresetLabel(label);
-  }
-
   function recomputeMaxHeight() {
     const { heightMap, heightHistogram } = getState();
     setState({ currentMaxHeight: rebuildHeightHistogram(heightMap, heightHistogram) });
@@ -66,7 +61,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
       }
 
       syncMaxHeightFromHistogram();
-      updatePresetLabel(isRedo ? entry.nextLabel : entry.prevLabel);
     } else if (entry.type === "snapshot") {
       const state = getState();
       const targetSize = isRedo ? entry.nextGridSize : entry.prevGridSize;
@@ -77,7 +71,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
       remapSelection(fromGridSize, targetSize);
       callbacks.updateGridMetrics();
       recomputeMaxHeight();
-      updatePresetLabel(isRedo ? entry.nextLabel : entry.prevLabel);
     }
 
     markModelChanged();
@@ -99,40 +92,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
     callbacks.showStatus(`Redo (${history.redoCount} tersisa)`);
   }
 
-  function applyPreset(num) {
-    const state = getState();
-    const preset = createPresetHeightMap(state.gridSize, num, MAX_ELEVATION);
-    if (!preset) return;
-
-    const prevMap = state.heightMap.slice();
-    const prevLabel = state.currentPresetLabel;
-    let changed = false;
-    for (let i = 0; i < preset.heightMap.length; i++) {
-      if (preset.heightMap[i] !== prevMap[i]) {
-        changed = true;
-        break;
-      }
-    }
-    if (!changed && preset.label === prevLabel) return;
-
-    setState({ heightMap: preset.heightMap });
-    updatePresetLabel(preset.label);
-    recomputeMaxHeight();
-
-    const nextMap = getState().heightMap;
-    pushHistory({
-      type: "snapshot",
-      prevGridSize: state.gridSize,
-      nextGridSize: state.gridSize,
-      prevMap,
-      nextMap: nextMap.slice(),
-      prevLabel,
-      nextLabel: preset.label,
-      byteSize: prevMap.byteLength + nextMap.byteLength
-    });
-    markModelChanged();
-  }
-
   function resizeGrid(delta) {
     const state = getState();
     const nextSize = Math.max(MIN_GRID, Math.min(MAX_GRID, state.gridSize + delta));
@@ -140,7 +99,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
 
     const prevGridSize = state.gridSize;
     const prevMap = state.heightMap.slice();
-    const prevLabel = state.currentPresetLabel;
     const nextMap = resizeHeightMap(state.heightMap, state.gridSize, nextSize);
     const nextActive = remapTileIndices(state.activeTiles, state.gridSize, nextSize);
     state.activeTiles.clear();
@@ -161,8 +119,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
       nextGridSize: nextSize,
       prevMap,
       nextMap: currentMap.slice(),
-      prevLabel,
-      nextLabel: getState().currentPresetLabel,
       byteSize: prevMap.byteLength + currentMap.byteLength
     });
     markModelChanged();
@@ -196,8 +152,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
 
     if (changedCount === 0) return;
 
-    const prevLabel = state.currentPresetLabel;
-    updatePresetLabel("Kustom");
     if (maxNewHeight > state.currentMaxHeight) {
       setState({ currentMaxHeight: maxNewHeight });
     } else {
@@ -212,8 +166,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
       indices,
       prevValues,
       nextValues,
-      prevLabel,
-      nextLabel: "Kustom",
       byteSize: indices.byteLength + prevValues.byteLength + nextValues.byteLength
     });
     markModelChanged();
@@ -223,13 +175,10 @@ export function createTerrainController({ getState, setState, callbacks }) {
     const state = getState();
     const prevGridSize = state.gridSize;
     const prevMap = state.heightMap.slice();
-    const prevLabel = state.currentPresetLabel;
-
     setState({ gridSize: imported.gridSize, heightMap: imported.heightMap });
     state.activeTiles.clear();
     for (const index of imported.activeTiles) state.activeTiles.add(index);
     setState({ hoveredTile: null });
-    updatePresetLabel(imported.preset);
     callbacks.updateGridMetrics();
     recomputeMaxHeight();
 
@@ -240,8 +189,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
       nextGridSize: imported.gridSize,
       prevMap,
       nextMap: nextMap.slice(),
-      prevLabel,
-      nextLabel: imported.preset,
       byteSize: prevMap.byteLength + nextMap.byteLength
     });
     markModelChanged();
@@ -254,7 +201,6 @@ export function createTerrainController({ getState, setState, callbacks }) {
     get redoCount() {
       return history.redoCount;
     },
-    applyPreset,
     resizeGrid,
     adjustActiveElevation,
     applyImportedMap,

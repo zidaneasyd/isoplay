@@ -195,11 +195,9 @@ await step("Ekspor Base Map PNG lalu impor ulang: sejajar dengan grid", async ()
   expect(s.x === -162 && s.y === 102, `posisi ${s.x},${s.y} (harusnya -162,102)`);
 });
 
-await step("Ctrl+1..5 diabaikan di mode Sprite", async () => {
-  const label = await text("#presetName");
-  await page.keyboard.press("Control+3");
-  await idle();
-  expect(await text("#presetName") === label, "preset berubah di mode sprite");
+await step("preset terrain dan label default tidak lagi ditampilkan", async () => {
+  expect(await page.locator('[data-action^="preset"]').count() === 0, "menu preset masih tersedia");
+  expect(await page.locator("#presetName").count() === 0, "label preset masih tersedia");
 });
 
 await step("drop file gambar ke kanvas mengimpor sprite", async () => {

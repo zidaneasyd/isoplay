@@ -1,4 +1,4 @@
-export function bindKeyboardInput({ targetWindow = window, canvas, inputState, actions, isSpriteMode = () => false }) {
+export function bindKeyboardInput({ targetWindow = window, canvas, inputState, actions, isSpriteMode = () => false, isObjectMode = () => false }) {
   const { heldKeys } = inputState;
 
   targetWindow.addEventListener("keydown", e => {
@@ -61,10 +61,7 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
 
     if (!e.ctrlKey && !e.metaKey) return;
 
-    if (e.key >= "1" && e.key <= "5") {
-      e.preventDefault();
-      if (!isSpriteMode() && !e.repeat) actions.applyPreset(Number(e.key));
-    } else if (e.key === "ArrowRight") {
+    if (e.key === "ArrowRight") {
       e.preventDefault();
       if (!isSpriteMode()) actions.resizeGrid(e.shiftKey ? 50 : 2, e.repeat);
     } else if (e.key === "ArrowLeft") {
@@ -72,10 +69,10 @@ export function bindKeyboardInput({ targetWindow = window, canvas, inputState, a
       if (!isSpriteMode()) actions.resizeGrid(e.shiftKey ? -50 : -2, e.repeat);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (!isSpriteMode()) actions.adjustElevation(1);
+      if (!isSpriteMode() && !isObjectMode()) actions.adjustElevation(1);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (!isSpriteMode()) actions.adjustElevation(-1);
+      if (!isSpriteMode() && !isObjectMode()) actions.adjustElevation(-1);
     } else if (e.code === "KeyZ") {
       e.preventDefault();
       if (e.shiftKey) actions.redo();
